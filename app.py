@@ -111,6 +111,4 @@ def download_csv():
         }), 500
 
 if __name__ == '__main__':
-    app.run(debug=True)
-#use it just for development purposes 
-# and not in production
+    app.run(debug=True) 
