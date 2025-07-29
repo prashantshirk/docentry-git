@@ -8,8 +8,14 @@ import json
 
 app = Flask(__name__)
 
-# --- Google Sheets Configuration ---
+# --- Google Sheets Configuration for Vercel ---
+# This code is designed to run on Vercel by reading the environment variable.
+
+sheet = None  # Initialize sheet to None
+
 try:
+    print("Attempting to connect to Google Sheets using environment variables...")
+    
     # Define the scope for the APIs
     SCOPE = [
         "https://www.googleapis.com/auth/spreadsheets",
@@ -17,10 +23,9 @@ try:
     ]
     
     # Get credentials from Vercel Environment Variable
-    # This is the secure way to handle credentials without hardcoding them.
     creds_json_str = os.getenv("GOOGLE_CREDENTIALS_JSON")
     if not creds_json_str:
-        raise ValueError("GOOGLE_CREDENTIALS_JSON environment variable not set.")
+        raise ValueError("GOOGLE_CREDENTIALS_JSON environment variable not set on Vercel.")
         
     creds_dict = json.loads(creds_json_str)
     creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPE)
@@ -31,15 +36,15 @@ try:
     # Open the Google Sheet by its name.
     # Make sure this name matches your Google Sheet exactly.
     SPREADSHEET_NAME = "Patient Records" 
-    sheet = client.open(SPREADSHEET_NAME).sheet1
+    spreadsheet = client.open(SPREADSHEET_NAME)
+    sheet = spreadsheet.sheet1
     
-    print("Successfully connected to Google Sheets.")
+    print("--- SUCCESS! --- Successfully connected to Google Sheets on Vercel.")
 
 except Exception as e:
-    # If connection fails, print the error. This helps in debugging.
-    print(f"Error connecting to Google Sheets: {e}")
-    # You might want to handle this more gracefully in a production app
-    sheet = None
+    # If connection fails, print the error. This helps in debugging on Vercel.
+    print(f"CRITICAL ERROR connecting to Google Sheets on Vercel: {e}")
+
 
 # --- Flask Routes ---
 
@@ -92,7 +97,6 @@ def get_patient(patient_id):
         
     try:
         # Find the row corresponding to the patient_id
-        # gspread's find() method is simple but can be slow on large sheets.
         cell = sheet.find(str(patient_id), in_column=1) # Search in the first column for the ID
         
         if not cell:
@@ -128,7 +132,7 @@ def download_csv():
         df = pd.DataFrame(all_records)
         
         # Prepare the file for sending
-        temp_csv = 'hospital_patients_data.csv'
+        temp_csv = '/tmp/hospital_patients_data.csv' # Use /tmp for Vercel's writable directory
         df.to_csv(temp_csv, index=False)
         
         return send_file(
@@ -141,9 +145,7 @@ def download_csv():
         print(f"Download error: {str(e)}")
         return jsonify({'success': False, 'message': 'Error downloading CSV file'}), 500
 
+# This part is for local development, which we are no longer doing.
+# Vercel will run the app directly.
 if __name__ == '__main__':
-    # This part is for local development
-    # Make sure you have a .env file with GOOGLE_CREDENTIALS_JSON for local testing
-    from dotenv import load_dotenv
-    load_dotenv()
     app.run(debug=True)
