@@ -33,10 +33,13 @@ try:
     # Authorize the client
     client = gspread.authorize(creds)
     
-    # Open the Google Sheet by its name.
-    # Make sure this name matches your Google Sheet exactly.
-    SPREADSHEET_NAME = "Patient Records" 
-    spreadsheet = client.open(SPREADSHEET_NAME)
+    # --- FINAL VERSION: Open the Google Sheet by its ID ---
+    # This is the most reliable method.
+    SPREADSHEET_ID = os.getenv("SPREADSHEET_ID")
+    if not SPREADSHEET_ID:
+        raise ValueError("SPREADSHEET_ID environment variable not set on Vercel.")
+
+    spreadsheet = client.open_by_key(SPREADSHEET_ID)
     sheet = spreadsheet.sheet1
     
     print("--- SUCCESS! --- Successfully connected to Google Sheets on Vercel.")
