@@ -1,2 +1,5 @@
 Flask
+gspread
+gspread-dataframe
 pandas
+google-auth-oauthlib
