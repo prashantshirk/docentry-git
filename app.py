@@ -63,35 +63,69 @@ def add_patient():
 
     try:
         data = request.get_json()
-        
-        if not all(key in data for key in ['name', 'age', 'problems']):
-            return jsonify({'success': False, 'message': 'Missing required fields'}), 400
+        # Use .get() to safely check for patient_id, allowing it to be optional
+        patient_id = data.get('patient_id') 
 
-        # Get all records to determine the next patient_id
-        all_records = sheet.get_all_records()
-        next_id = len(all_records) + 1
+        # --- UPDATE EXISTING PATIENT ---
+        if patient_id:
+            try:
+                # Find the patient's row using their ID in the first column
+                cell = sheet.find(str(patient_id), in_column=1)
+                
+                # Get existing problems from the 4th column ('problems')
+                existing_problems = sheet.cell(cell.row, 4).value
+                new_problems = data.get('problems', '')
+                
+                # Combine old and new problems
+                # If there are existing problems, add a comma and space before the new ones
+                updated_problems = f"{existing_problems}, {new_problems}" if existing_problems else new_problems
+                
+                # Update the cells in the found row
+                sheet.update_cell(cell.row, 4, updated_problems) # Update problems
+                sheet.update_cell(cell.row, 5, datetime.now().strftime('%Y-%m-%d')) # Update last_visit date
+                
+                return jsonify({
+                    'success': True,
+                    'message': f"Patient ID {patient_id} updated successfully."
+                })
+
+            except gspread.exceptions.CellNotFound:
+                # This error occurs if the find() method doesn't find the ID
+                return jsonify({'success': False, 'message': f"Update failed: Patient ID {patient_id} not found."}), 404
         
-        # Create the new row to be added
-        new_row = [
-            next_id,
-            data['name'],
-            data['age'],
-            data['problems'],
-            datetime.now().strftime('%Y-%m-%d')
-        ]
-        
-        # Append the new row to the sheet
-        sheet.append_row(new_row)
-        
-        return jsonify({
-            'success': True,
-            'message': f"Patient added successfully! Patient ID: {next_id}",
-            'patient_id': next_id
-        })
+        # --- CREATE NEW PATIENT ---
+        else:
+            # For new patients, name, age, and problems are required
+            if not all(key in data for key in ['name', 'age', 'problems']):
+                return jsonify({'success': False, 'message': 'Name, Age, and Problems are required for new patients.'}), 400
+
+            # Get all records to determine the next patient_id
+            all_records = sheet.get_all_records()
+            # The new ID is the number of header rows (1) + number of data rows
+            next_id = len(all_records) + 1
+            
+            # Create the new row to be added
+            new_row = [
+                next_id,
+                data['name'],
+                data['age'],
+                data['problems'],
+                datetime.now().strftime('%Y-%m-%d')
+            ]
+            
+            # Append the new row to the sheet
+            sheet.append_row(new_row)
+            
+            return jsonify({
+                'success': True,
+                'message': f"New patient added successfully! Patient ID: {next_id}",
+                'patient_id': next_id
+            })
 
     except Exception as e:
         print(f"Error in /add_patient: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error adding patient'}), 500
+        return jsonify({'success': False, 'message': 'An unexpected server error occurred.'}), 500
+
 
 @app.route('/get_patient/<int:patient_id>')
 def get_patient(patient_id):

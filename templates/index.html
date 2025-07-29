@@ -135,20 +135,24 @@
     
     <div class="container">
         <div class="section">
-            <h2>Add New Patient</h2>
+            <h2>Add / Update Patient</h2>
             <div class="form-group">
-                <label>Name:</label>
+                <label>Patient ID (Optional - for returning patients)</label>
+                <input type="number" id="patient_id" placeholder="Enter ID to update an existing patient">
+            </div>
+            <div class="form-group">
+                <label>Name (for new patients)</label>
                 <input type="text" id="name" placeholder="Enter patient name">
             </div>
             <div class="form-group">
-                <label>Age:</label>
+                <label>Age (for new patients)</label>
                 <input type="number" id="age" placeholder="Enter patient age">
             </div>
             <div class="form-group">
-                <label>Problems:</label>
-                <textarea id="problems" placeholder="Enter patient problems" rows="4"></textarea>
+                <label>New Problems:</label>
+                <textarea id="problems" placeholder="Enter new problems" rows="4"></textarea>
             </div>
-            <button onclick="addPatient()">Add Patient</button>
+            <button onclick="addOrUpdatePatient()">Add / Update Patient</button>
             <div id="message-container"></div>
         </div>
         
@@ -172,17 +176,35 @@
     </div>
 
     <script>
-        async function addPatient() {
+        async function addOrUpdatePatient() {
+            const patientId = document.getElementById('patient_id').value;
             const name = document.getElementById('name').value;
             const age = document.getElementById('age').value;
             const problems = document.getElementById('problems').value;
             
-            if (!name || !age || !problems) {
-                showMessage('Please fill in all fields', false);
-                return;
-            }
+            let data = {
+                problems: problems
+            };
 
-            const data = { name, age, problems };
+            // If an ID is provided, we are updating an existing patient.
+            // Only the ID and new problems are required.
+            if (patientId) {
+                if (!problems) {
+                    showMessage('Please enter the new problems for the returning patient.', false);
+                    return;
+                }
+                data.patient_id = patientId;
+            } 
+            // Otherwise, we are adding a new patient.
+            // Name, age, and problems are all required.
+            else {
+                if (!name || !age || !problems) {
+                    showMessage('Please fill in Name, Age, and Problems for a new patient.', false);
+                    return;
+                }
+                data.name = name;
+                data.age = age;
+            }
 
             try {
                 const response = await fetch('/add_patient', {
@@ -196,7 +218,8 @@
                 const result = await response.json();
                 if (result.success) {
                     showMessage(result.message, true);
-                    // Clear the form
+                    // Clear the form after a successful operation
+                    document.getElementById('patient_id').value = '';
                     document.getElementById('name').value = '';
                     document.getElementById('age').value = '';
                     document.getElementById('problems').value = '';
@@ -204,7 +227,7 @@
                     showMessage(result.message, false);
                 }
             } catch (error) {
-                showMessage('Error adding patient', false);
+                showMessage('An error occurred. Please try again.', false);
             }
         }
 
@@ -219,18 +242,23 @@
                 const response = await fetch(`/get_patient/${patientId}`);
                 if (response.ok) {
                     const patient = await response.json();
-                    showPatientInfo(`
-                        <div class="patient-card">
-                            <h3>Patient Information</h3>
-                            <p><strong>ID:</strong> ${patient.patient_id}</p>
-                            <p><strong>Name:</strong> ${patient.name}</p>
-                            <p><strong>Age:</strong> ${patient.age}</p>
-                            <p><strong>Problems:</strong> ${patient.problems}</p>
-                            <p><strong>Last Visit:</strong> ${patient.last_visit}</p>
-                        </div>
-                    `);
+                    if (patient.success) {
+                        showPatientInfo(`
+                            <div class="patient-card">
+                                <h3>Patient Information</h3>
+                                <p><strong>ID:</strong> ${patient.patient_id}</p>
+                                <p><strong>Name:</strong> ${patient.name}</p>
+                                <p><strong>Age:</strong> ${patient.age}</p>
+                                <p><strong>Problems:</strong> ${patient.problems}</p>
+                                <p><strong>Last Visit:</strong> ${patient.last_visit}</p>
+                            </div>
+                        `);
+                    } else {
+                        showPatientInfo(`<p class="error-message">${patient.message}</p>`);
+                    }
                 } else {
-                    showPatientInfo('<p class="error-message">Patient not found</p>');
+                    const result = await response.json();
+                    showPatientInfo(`<p class="error-message">${result.message}</p>`);
                 }
             } catch (error) {
                 showPatientInfo('<p class="error-message">Error searching for patient</p>');
@@ -274,4 +302,4 @@
         }
     </script>
 </body>
-</html> 
+</html>
