@@ -185,7 +185,8 @@
             let data = {
                 problems: problems
             };
-
+            import { injectSpeedInsights } from '@vercel/speed-insights';
+            injectSpeedInsights();
             // If an ID is provided, we are updating an existing patient.
             // Only the ID and new problems are required.
             if (patientId) {
