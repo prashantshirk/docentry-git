@@ -2,177 +2,232 @@
 <html>
 <head>
     <title>Hospital Patient Management</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
+        :root {
+            --primary-color: #007BFF;
+            --secondary-color: #28a745;
+            --background-color: #e9ecef;
+            --card-background: #ffffff;
+            --text-color: #343a40;
+            --border-color: #ced4da;
+            --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            --success-bg: #d4edda;
+            --success-color: #155724;
+            --error-bg: #f8d7da;
+            --error-color: #721c24;
+        }
+
         body {
-            font-family: Arial, sans-serif;
-            max-width: 1000px;
-            margin: 0 auto;
-            padding: 20px;
-            background-color: #f5f5f5;
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 40px 20px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
         }
-        h1 {
-            color: #2c3e50;
+
+        .main-header {
             text-align: center;
-            margin-bottom: 30px;
+            margin-bottom: 40px;
+            color: #2c3e50;
+            font-weight: 700;
         }
+
         .container {
             display: flex;
-            gap: 30px;
+            flex-wrap: wrap;
+            gap: 25px;
+            max-width: 1200px;
+            width: 100%;
         }
+
+        .section {
+            flex: 1;
+            background-color: var(--card-background);
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            min-width: 300px;
+        }
+
+        h2 {
+            color: var(--primary-color);
+            font-weight: 500;
+            margin-top: 0;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #e0e0e0;
+            margin-bottom: 25px;
+        }
+
         .form-group {
             margin-bottom: 20px;
         }
+
         .form-group label {
             display: block;
-            margin-bottom: 5px;
-            color: #34495e;
-            font-weight: bold;
+            margin-bottom: 8px;
+            font-weight: 500;
         }
-        .form-group input, .form-group textarea {
+
+        .form-group input,
+        .form-group textarea {
             width: 100%;
-            padding: 8px;
-            border: 1px solid #bdc3c7;
-            border-radius: 4px;
-            font-size: 14px;
-        }
-        .section {
-            flex: 1;
-            padding: 25px;
-            border: 1px solid #ddd;
+            padding: 12px;
+            border: 1px solid var(--border-color);
             border-radius: 8px;
-            background-color: white;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            font-size: 16px;
+            transition: border-color 0.3s, box-shadow 0.3s;
         }
-        h2 {
-            color: #2c3e50;
-            margin-top: 0;
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #eee;
+
+        .form-group input:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.25);
         }
-        button {
-            background-color: #3498db;
-            color: white;
-            padding: 10px 20px;
+
+        .btn {
+            padding: 12px 20px;
             border: none;
-            border-radius: 4px;
+            border-radius: 8px;
+            font-size: 16px;
             cursor: pointer;
-            font-size: 14px;
             width: 100%;
+            transition: background-color 0.3s, transform 0.2s;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: auto;
         }
-        button:hover {
-            background-color: #2980b9;
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
         }
-        #patient_info {
+
+        .btn-primary:hover {
+            background-color: #0056b3;
+            transform: translateY(-2px);
+        }
+
+        .btn-secondary {
+            background-color: var(--secondary-color);
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background-color: #218838;
+            transform: translateY(-2px);
+        }
+
+        #message-container, #patient_info {
             margin-top: 20px;
             padding: 15px;
-            border-radius: 4px;
-            background-color: #f8f9fa;
-        }
-        .success-message {
-            background-color: #d4edda;
-            color: #155724;
-            padding: 10px;
-            border-radius: 4px;
-            margin-top: 10px;
-        }
-        .error-message {
-            background-color: #f8d7da;
-            color: #721c24;
-            padding: 10px;
-            border-radius: 4px;
-            margin-top: 10px;
-        }
-        .patient-card {
-            background-color: #f8f9fa;
-            padding: 15px;
-            border-radius: 4px;
-            margin-top: 15px;
-        }
-        .patient-card p {
-            margin: 5px 0;
-            color: #2c3e50;
-        }
-        #message-container {
-            margin-top: 15px;
-        }
-        .download-section {
-            margin-top: 30px;
-            padding: 25px;
-            border: 1px solid #ddd;
             border-radius: 8px;
-            background-color: white;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            text-align: center;
-        }
-        .download-btn {
-            background-color: #27ae60;
-            color: white;
-            padding: 12px 24px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
             font-size: 16px;
-            margin-top: 15px;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            transition: background-color 0.3s;
+            display: none;
         }
-        .download-btn:hover {
-            background-color: #219a52;
+
+        .success-message {
+            background-color: var(--success-bg);
+            color: var(--success-color);
         }
+
+        .error-message {
+            background-color: var(--error-bg);
+            color: var(--error-color);
+        }
+
+        #patient_info {
+            background-color: #f8f9fa;
+        }
+        
+        .patient-card {
+            padding: 15px;
+        }
+
+        .patient-card p {
+            margin: 8px 0;
+            font-size: 16px;
+        }
+
+        .patient-card p strong {
+            color: #495057;
+        }
+
+        .download-section {
+            background-color: var(--card-background);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            text-align: center;
+            margin-top: 25px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .download-section p {
+            margin-bottom: 20px;
+            font-size: 16px;
+        }
+
         @media (max-width: 768px) {
             .container {
                 flex-direction: column;
             }
         }
     </style>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
 </head>
 <body>
-    <h1>Hospital Patient Management System</h1>
+    <h1 class="main-header">Hospital Patient Management System 🏥</h1>
     
     <div class="container">
         <div class="section">
-            <h2>Add / Update Patient</h2>
+            <h2><i class="fas fa-user-plus"></i> Add / Update Patient</h2>
             <div class="form-group">
-                <label>Patient ID (Optional - for returning patients)</label>
+                <label for="patient_id">Patient ID (Optional - for returning patients)</label>
                 <input type="number" id="patient_id" placeholder="Enter ID to update an existing patient">
             </div>
             <div class="form-group">
-                <label>Name (for new patients)</label>
+                <label for="name">Name (for new patients)</label>
                 <input type="text" id="name" placeholder="Enter patient name">
             </div>
             <div class="form-group">
-                <label>Age (for new patients)</label>
+                <label for="age">Age (for new patients)</label>
                 <input type="number" id="age" placeholder="Enter patient age">
             </div>
             <div class="form-group">
-                <label>New Problems:</label>
+                <label for="problems">New Problems</label>
                 <textarea id="problems" placeholder="Enter new problems" rows="4"></textarea>
             </div>
-            <button onclick="addOrUpdatePatient()">Add / Update Patient</button>
+            <button onclick="addOrUpdatePatient()" class="btn btn-primary"><i class="fas fa-save"></i> Add / Update Patient</button>
             <div id="message-container"></div>
         </div>
         
         <div class="section">
-            <h2>Search Patient</h2>
+            <h2><i class="fas fa-search"></i> Search Patient</h2>
             <div class="form-group">
-                <label>Patient ID:</label>
+                <label for="search_id">Patient ID</label>
                 <input type="number" id="search_id" placeholder="Enter patient ID">
             </div>
-            <button onclick="searchPatient()">Search</button>
+            <button onclick="searchPatient()" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
             <div id="patient_info"></div>
         </div>
     </div>
 
     <div class="download-section">
-        <h2>Download Patient Records</h2>
+        <h2><i class="fas fa-file-download"></i> Download Patient Records</h2>
         <p>Download the complete patient database as a CSV file.</p>
-        <button onclick="downloadCSV()" class="download-btn">
-            <i class="fas fa-download"></i> Download Patient Records
-        </button>
+        <button onclick="downloadCSV()" class="btn btn-secondary"><i class="fas fa-download"></i> Download Patient Records</button>
     </div>
 
     <script>
@@ -186,8 +241,6 @@
                 problems: problems
             };
             
-            // If an ID is provided, we are updating an existing patient.
-            // Only the ID and new problems are required.
             if (patientId) {
                 if (!problems) {
                     showMessage('Please enter the new problems for the returning patient.', false);
@@ -195,8 +248,6 @@
                 }
                 data.patient_id = patientId;
             } 
-            // Otherwise, we are adding a new patient.
-            // Name, age, and problems are all required.
             else {
                 if (!name || !age || !problems) {
                     showMessage('Please fill in Name, Age, and Problems for a new patient.', false);
@@ -218,7 +269,6 @@
                 const result = await response.json();
                 if (result.success) {
                     showMessage(result.message, true);
-                    // Clear the form after a successful operation
                     document.getElementById('patient_id').value = '';
                     document.getElementById('name').value = '';
                     document.getElementById('age').value = '';
@@ -267,22 +317,20 @@
 
         function showMessage(message, isSuccess) {
             const messageContainer = document.getElementById('message-container');
-            messageContainer.innerHTML = `
-                <div class="${isSuccess ? 'success-message' : 'error-message'}">
-                    ${message}
-                </div>
-            `;
+            messageContainer.style.display = 'block';
+            messageContainer.innerHTML = `<div class="${isSuccess ? 'success-message' : 'error-message'}">${message}</div>`;
         }
 
         function showPatientInfo(html) {
-            document.getElementById('patient_info').innerHTML = html;
+            const patientInfoContainer = document.getElementById('patient_info');
+            patientInfoContainer.style.display = 'block';
+            patientInfoContainer.innerHTML = html;
         }
 
         async function downloadCSV() {
             try {
                 const response = await fetch('/download_csv');
                 if (response.ok) {
-                    // Create a link to download the file
                     const blob = await response.blob();
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
