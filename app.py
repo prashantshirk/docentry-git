@@ -236,9 +236,30 @@ def get_all_patients():
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
         
     try:
-        # Get all records
-        all_records = patients_sheet.get_all_records()
-        return jsonify({'success': True, 'patients': all_records})
+        # Get all values (list of lists) to avoid header issues
+        all_values = patients_sheet.get_all_values()
+        
+        if not all_values or len(all_values) < 2:
+             return jsonify({'success': True, 'patients': []})
+             
+        # Skip header row (index 0)
+        # Expected columns: ID, Name, Age, Problems, Last Visit
+        patients = []
+        for row in all_values[1:]:
+            if not row: continue # Skip empty rows
+            # Ensure row has enough columns
+            while len(row) < 5:
+                row.append("")
+                
+            patients.append({
+                'id': row[0],
+                'name': row[1],
+                'age': row[2],
+                'problems': row[3],
+                'last_visit': row[4]
+            })
+            
+        return jsonify({'success': True, 'patients': patients})
     except Exception as e:
         print(f"Error in /get_all_patients: {str(e)}")
         return jsonify({'success': False, 'message': 'Error retrieving patients'}), 500
@@ -278,29 +299,30 @@ def dashboard_stats():
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
         
     try:
-        all_patients = patients_sheet.get_all_records()
+        # Use get_all_values for safety
+        all_values = patients_sheet.get_all_values()
+        # Skip header
+        patient_rows = all_values[1:] if all_values and len(all_values) > 1 else []
+        
         all_visits = visits_sheet.get_all_records() if visits_sheet else []
         
-        total_patients = len(all_patients)
+        total_patients = len(patient_rows)
         
         # --- Stats for Cards ---
         today = datetime.now().strftime('%Y-%m-%d')
-        patients_today = sum(1 for p in all_patients if p.get('last_visit') == today)
+        # Last visit is column index 4 (0-based)
+        patients_today = sum(1 for row in patient_rows if len(row) > 4 and row[4] == today)
         
         # --- Stats for Charts ---
-        # 1. Patients added in last 7 days (using 'last_visit' as proxy for 'added' if 'date_added' not exists, 
-        #    but ideally we'd use a 'date_added' field. For now, let's use 'last_visit' distribution or just mock it if needed.
-        #    Actually, let's use 'last_visit' to show "Recent Activity")
-        
-        # Let's count visits per date for the last 7 days
-        from collections import Counter, defaultdict
-        
         # Visits per day (last 7 days)
+        from collections import Counter
+        
         visit_counts = Counter()
         for v in all_visits:
             # Date format in visits is YYYY-MM-DD HH:MM
-            date_str = v['date'].split(' ')[0]
-            visit_counts[date_str] += 1
+            if 'date' in v:
+                date_str = v['date'].split(' ')[0]
+                visit_counts[date_str] += 1
             
         # Get last 7 days dates
         dates = []
@@ -446,18 +468,38 @@ def search_patient():
         return jsonify({'success': False, 'message': 'Query required'}), 400
         
     try:
-        all_patients = patients_sheet.get_all_records()
+        # Use get_all_values for safety
+        all_values = patients_sheet.get_all_values()
+        
+        if not all_values or len(all_values) < 2:
+             return jsonify({'success': True, 'patients': []})
+             
         results = []
         
-        for p in all_patients:
+        # Skip header row
+        for row in all_values[1:]:
+            if not row: continue
+            # Ensure row has enough columns
+            while len(row) < 5:
+                row.append("")
+                
+            p_id = str(row[0])
+            p_name = str(row[1])
+            
             # Search by ID (exact) or Name (partial)
-            if str(p['id']) == query or query in p['name'].lower():
-                results.append(p)
+            if p_id == query or query in p_name.lower():
+                results.append({
+                    'id': p_id,
+                    'name': p_name,
+                    'age': row[2],
+                    'problems': row[3],
+                    'last_visit': row[4]
+                })
                 
         return jsonify({'success': True, 'patients': results})
     except Exception as e:
         print(f"Error searching patients: {e}")
-        return jsonify({'success': False, 'message': 'Error searching patients'}), 500
+        return jsonify({'success': False, 'message': f'Error searching patients: {str(e)}'}), 500
 
 @app.route('/download_prescription/<int:visit_id>')
 @login_required
