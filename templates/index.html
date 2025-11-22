@@ -406,6 +406,11 @@
             <span class="close-btn" onclick="closeViewAllModal()">&times;</span>
             <h2>All Patients</h2>
             <div id="all-patients-container" class="table-container">Loading...</div>
+            <div style="margin-top: 20px; text-align: center;">
+                <button onclick="downloadCSV()" class="btn btn-primary" style="width: auto; display: inline-flex;">
+                    <i class="fas fa-file-csv"></i> Download CSV
+                </button>
+            </div>
         </div>
     </div>
 
@@ -610,7 +615,6 @@
         }
 
         async function deletePatient(id) {
-            if (!confirm(`Are you sure you want to delete patient ID ${id}?`)) return;
             try {
                 const response = await fetch(`/delete_patient/${id}`, { method: 'DELETE' });
                 const result = await response.json();
