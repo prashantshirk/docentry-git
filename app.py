@@ -76,13 +76,7 @@ try:
 
     # Initialize Sheets
     # 1. Patients Sheet
-    try:
-        patients_sheet = spreadsheet.worksheet("Patients")
-    except gspread.exceptions.WorksheetNotFound:
-        # Fallback to first sheet if 'Patients' doesn't exist, or rename it
-        patients_sheet = spreadsheet.sheet1
-        # Optional: Rename it to Patients if it's the default one and empty-ish? 
-        # For now, let's just use it.
+    patients_sheet = get_or_create_worksheet(spreadsheet, "Patients", ["id", "name", "age", "phone", "address", "problems", "last_visit"])
     
     # 2. Users Sheet (for Auth)
     users_sheet = get_or_create_worksheet(spreadsheet, "Users", ["username", "password_hash", "role"])
@@ -174,17 +168,24 @@ def add_patient():
                 # Find the patient's row using their ID in the first column
                 cell = patients_sheet.find(str(patient_id), in_column=1)
                 
-                # Get existing problems from the 4th column ('problems')
-                existing_problems = patients_sheet.cell(cell.row, 4).value
+                # Get existing data and update fields
+                existing_problems = patients_sheet.cell(cell.row, 6).value  # Column 6: problems
                 new_problems = data.get('problems', '')
                 
                 # Combine old and new problems
-                # If there are existing problems, add a comma and space before the new ones
                 updated_problems = f"{existing_problems}, {new_problems}" if existing_problems else new_problems
                 
-                # Update the cells in the found row
-                patients_sheet.update_cell(cell.row, 4, updated_problems) # Update problems
-                patients_sheet.update_cell(cell.row, 5, datetime.now().strftime('%Y-%m-%d')) # Update last_visit date
+                # Update phone if provided
+                if 'phone' in data:
+                    patients_sheet.update_cell(cell.row, 4, data['phone'])  # Column 4: phone
+                
+                # Update address if provided
+                if 'address' in data:
+                    patients_sheet.update_cell(cell.row, 5, data['address'])  # Column 5: address
+                
+                # Update problems and last_visit
+                patients_sheet.update_cell(cell.row, 6, updated_problems)  # Column 6: problems
+                patients_sheet.update_cell(cell.row, 7, datetime.now().strftime('%Y-%m-%d'))  # Column 7: last_visit
                 
                 return jsonify({
                     'success': True,
@@ -211,6 +212,8 @@ def add_patient():
                 next_id,
                 data['name'],
                 data['age'],
+                data.get('phone', ''),  # Phone number (optional)
+                data.get('address', ''),  # Address (optional)
                 data['problems'],
                 datetime.now().strftime('%Y-%m-%d')
             ]
@@ -243,20 +246,22 @@ def get_all_patients():
              return jsonify({'success': True, 'patients': []})
              
         # Skip header row (index 0)
-        # Expected columns: ID, Name, Age, Problems, Last Visit
+        # Expected columns: ID, Name, Age, Phone, Address, Problems, Last Visit
         patients = []
         for row in all_values[1:]:
             if not row: continue # Skip empty rows
             # Ensure row has enough columns
-            while len(row) < 5:
+            while len(row) < 7:
                 row.append("")
                 
             patients.append({
                 'id': row[0],
                 'name': row[1],
                 'age': row[2],
-                'problems': row[3],
-                'last_visit': row[4]
+                'phone': row[3],
+                'address': row[4],
+                'problems': row[5],
+                'last_visit': row[6]
             })
             
         return jsonify({'success': True, 'patients': patients})
@@ -488,7 +493,7 @@ def search_patient():
         for row in all_values[1:]:
             if not row: continue
             # Ensure row has enough columns
-            while len(row) < 5:
+            while len(row) < 7:
                 row.append("")
                 
             p_id = str(row[0])
@@ -500,8 +505,10 @@ def search_patient():
                     'id': p_id,
                     'name': p_name,
                     'age': row[2],
-                    'problems': row[3],
-                    'last_visit': row[4]
+                    'phone': row[3],
+                    'address': row[4],
+                    'problems': row[5],
+                    'last_visit': row[6]
                 })
                 
         return jsonify({'success': True, 'patients': results})
