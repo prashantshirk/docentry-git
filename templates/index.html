@@ -370,6 +370,14 @@
                 <input type="number" id="age" placeholder="Enter patient age">
             </div>
             <div class="form-group">
+                <label for="phone">Phone Number</label>
+                <input type="tel" id="phone" placeholder="Enter phone number">
+            </div>
+            <div class="form-group">
+                <label for="address">Address</label>
+                <textarea id="address" rows="2" placeholder="Enter address"></textarea>
+            </div>
+            <div class="form-group">
                 <label for="problems">Current Problems</label>
                 <textarea id="problems" rows="3" placeholder="Describe current problems"></textarea>
             </div>
@@ -478,6 +486,8 @@
             document.getElementById('patient_id').value = '';
             document.getElementById('name').value = '';
             document.getElementById('age').value = '';
+            document.getElementById('phone').value = '';
+            document.getElementById('address').value = '';
             document.getElementById('problems').value = '';
         }
 
@@ -485,6 +495,8 @@
         async function addOrUpdatePatient() {
             const patientId = document.getElementById('patient_id').value;
             const name = document.getElementById('name').value;
+            const phone = document.getElementById('phone').value;
+            const address = document.getElementById('address').value;
             const age = document.getElementById('age').value;
             const problems = document.getElementById('problems').value;
 
@@ -496,6 +508,8 @@
                     return;
                 }
                 data.patient_id = patientId;
+                if (phone) data.phone = phone;
+                if (address) data.address = address;
             } else {
                 if (!name || !age || !problems) {
                     showMessage('Please fill in Name, Age, and Problems for a new patient.', false);
@@ -503,6 +517,8 @@
                 }
                 data.name = name;
                 data.age = age;
+                data.phone = phone;
+                data.address = address;
             }
 
             try {
@@ -588,6 +604,8 @@
                 <div class="patient-card">
                     <h3>${patient.name} (ID: ${patient.id})</h3>
                     <p><strong>Age:</strong> ${patient.age}</p>
+                    <p><strong>Phone:</strong> ${patient.phone || 'N/A'}</p>
+                    <p><strong>Address:</strong> ${patient.address || 'N/A'}</p>
                     <p><strong>Current Problems:</strong> ${patient.problems}</p>
                     <p><strong>Last Visit:</strong> ${patient.last_visit}</p>
                     
