@@ -1,4 +1,12 @@
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, render_template, request, jsonify, send_file, session, redirect, url_for
+import pandas as pd
+from datetime import datetime
+import os
+import gspread
+from google.oauth2.service_account import Credentials
+import json
+from werkzeug.security import generate_password_hash, check_password_hash
+from functools import wraps
 import pandas as pd
 from datetime import datetime
 import os
@@ -7,11 +15,24 @@ from google.oauth2.service_account import Credentials
 import json
 
 app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY", "super_secret_key_change_this") # Required for session
 
 # --- Google Sheets Configuration for Vercel ---
 # This code is designed to run on Vercel by reading the environment variable.
 
-sheet = None  # Initialize sheet to None
+patients_sheet = None
+users_sheet = None
+visits_sheet = None
+appointments_sheet = None
+
+def get_or_create_worksheet(spreadsheet, title, headers):
+    try:
+        worksheet = spreadsheet.worksheet(title)
+    except gspread.exceptions.WorksheetNotFound:
+        worksheet = spreadsheet.add_worksheet(title=title, rows=100, cols=20)
+        worksheet.append_row(headers)
+    return worksheet
+
 
 try:
     print("Attempting to connect to Google Sheets using environment variables...")
@@ -53,7 +74,31 @@ try:
              print("Spreadsheet 'Hospital Patient Data' not found. Please set SPREADSHEET_ID or create the sheet.")
              raise
 
-    sheet = spreadsheet.sheet1
+    # Initialize Sheets
+    # 1. Patients Sheet
+    try:
+        patients_sheet = spreadsheet.worksheet("Patients")
+    except gspread.exceptions.WorksheetNotFound:
+        # Fallback to first sheet if 'Patients' doesn't exist, or rename it
+        patients_sheet = spreadsheet.sheet1
+        # Optional: Rename it to Patients if it's the default one and empty-ish? 
+        # For now, let's just use it.
+    
+    # 2. Users Sheet (for Auth)
+    users_sheet = get_or_create_worksheet(spreadsheet, "Users", ["username", "password_hash", "role"])
+    
+    # 3. Visits Sheet (for Medical History)
+    visits_sheet = get_or_create_worksheet(spreadsheet, "Visits", ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"])
+
+    # 4. Appointments Sheet
+    appointments_sheet = get_or_create_worksheet(spreadsheet, "Appointments", ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes"])
+    
+    # Check if default admin exists, if not create it
+    existing_users = users_sheet.get_all_records()
+    if not any(u['username'] == 'admin' for u in existing_users):
+        admin_pass = generate_password_hash("admin123")
+        users_sheet.append_row(["admin", admin_pass, "admin"])
+        print("Created default admin user.")
     
     print("--- SUCCESS! --- Successfully connected to Google Sheets.")
 
@@ -64,14 +109,58 @@ except Exception as e:
 
 # --- Flask Routes ---
 
+# --- Auth Decorator ---
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user' not in session:
+            return redirect(url_for('login_page'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+# --- Flask Routes ---
+
+@app.route('/login', methods=['GET', 'POST'])
+def login_page():
+    if request.method == 'GET':
+        return render_template('login.html')
+    
+    data = request.get_json()
+    username = data.get('username')
+    password = data.get('password')
+    
+    if not users_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+
+    try:
+        records = users_sheet.get_all_records()
+        user = next((u for u in records if u['username'] == username), None)
+        
+        if user and check_password_hash(user['password_hash'], password):
+            session['user'] = username
+            session['role'] = user['role']
+            return jsonify({'success': True})
+        else:
+            return jsonify({'success': False, 'message': 'Invalid credentials'}), 401
+    except Exception as e:
+        print(f"Login error: {e}")
+        return jsonify({'success': False, 'message': 'Login failed'}), 500
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login_page'))
+
 @app.route('/')
+@login_required
 def home():
     # The frontend remains the same
     return render_template('index.html')
 
 @app.route('/add_patient', methods=['POST'])
+@login_required
 def add_patient():
-    if not sheet:
+    if not patients_sheet:
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
 
     try:
@@ -83,10 +172,10 @@ def add_patient():
         if patient_id:
             try:
                 # Find the patient's row using their ID in the first column
-                cell = sheet.find(str(patient_id), in_column=1)
+                cell = patients_sheet.find(str(patient_id), in_column=1)
                 
                 # Get existing problems from the 4th column ('problems')
-                existing_problems = sheet.cell(cell.row, 4).value
+                existing_problems = patients_sheet.cell(cell.row, 4).value
                 new_problems = data.get('problems', '')
                 
                 # Combine old and new problems
@@ -94,8 +183,8 @@ def add_patient():
                 updated_problems = f"{existing_problems}, {new_problems}" if existing_problems else new_problems
                 
                 # Update the cells in the found row
-                sheet.update_cell(cell.row, 4, updated_problems) # Update problems
-                sheet.update_cell(cell.row, 5, datetime.now().strftime('%Y-%m-%d')) # Update last_visit date
+                patients_sheet.update_cell(cell.row, 4, updated_problems) # Update problems
+                patients_sheet.update_cell(cell.row, 5, datetime.now().strftime('%Y-%m-%d')) # Update last_visit date
                 
                 return jsonify({
                     'success': True,
@@ -113,7 +202,7 @@ def add_patient():
                 return jsonify({'success': False, 'message': 'Name, Age, and Problems are required for new patients.'}), 400
 
             # Get all records to determine the next patient_id
-            all_records = sheet.get_all_records()
+            all_records = patients_sheet.get_all_records()
             # The new ID is the number of header rows (1) + number of data rows
             next_id = len(all_records) + 1
             
@@ -127,7 +216,7 @@ def add_patient():
             ]
             
             # Append the new row to the sheet
-            sheet.append_row(new_row)
+            patients_sheet.append_row(new_row)
             
             return jsonify({
                 'success': True,
@@ -141,13 +230,14 @@ def add_patient():
 
 
 @app.route('/get_all_patients')
+@login_required
 def get_all_patients():
-    if not sheet:
+    if not patients_sheet:
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
         
     try:
         # Get all records
-        all_records = sheet.get_all_records()
+        all_records = patients_sheet.get_all_records()
         return jsonify({'success': True, 'patients': all_records})
     except Exception as e:
         print(f"Error in /get_all_patients: {str(e)}")
@@ -155,19 +245,20 @@ def get_all_patients():
 
 
 @app.route('/delete_patient/<int:patient_id>', methods=['DELETE'])
+@login_required
 def delete_patient(patient_id):
-    if not sheet:
+    if not patients_sheet:
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
         
     try:
         # Find the row corresponding to the patient_id
-        cell = sheet.find(str(patient_id), in_column=1)
+        cell = patients_sheet.find(str(patient_id), in_column=1)
         
         if not cell:
             return jsonify({'success': False, 'message': 'Patient not found'}), 404
             
         # Delete the row
-        sheet.delete_rows(cell.row)
+        patients_sheet.delete_rows(cell.row)
         
         return jsonify({'success': True, 'message': f'Patient ID {patient_id} deleted successfully'})
     except Exception as e:
@@ -175,114 +266,270 @@ def delete_patient(patient_id):
         return jsonify({'success': False, 'message': 'Error deleting patient'}), 500
 
 
+from fpdf import FPDF
+import io
+
+# ... (existing imports)
+
 @app.route('/dashboard_stats')
+@login_required
 def dashboard_stats():
-    if not sheet:
+    if not patients_sheet:
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
         
     try:
-        all_records = sheet.get_all_records()
-        total_patients = len(all_records)
+        all_patients = patients_sheet.get_all_records()
+        all_visits = visits_sheet.get_all_records() if visits_sheet else []
         
-        # Calculate some basic stats
-        # For example, patients added today
+        total_patients = len(all_patients)
+        
+        # --- Stats for Cards ---
         today = datetime.now().strftime('%Y-%m-%d')
-        patients_today = sum(1 for p in all_records if p.get('last_visit') == today)
+        patients_today = sum(1 for p in all_patients if p.get('last_visit') == today)
         
+        # --- Stats for Charts ---
+        # 1. Patients added in last 7 days (using 'last_visit' as proxy for 'added' if 'date_added' not exists, 
+        #    but ideally we'd use a 'date_added' field. For now, let's use 'last_visit' distribution or just mock it if needed.
+        #    Actually, let's use 'last_visit' to show "Recent Activity")
+        
+        # Let's count visits per date for the last 7 days
+        from collections import Counter, defaultdict
+        
+        # Visits per day (last 7 days)
+        visit_counts = Counter()
+        for v in all_visits:
+            # Date format in visits is YYYY-MM-DD HH:MM
+            date_str = v['date'].split(' ')[0]
+            visit_counts[date_str] += 1
+            
+        # Get last 7 days dates
+        dates = []
+        counts = []
+        for i in range(6, -1, -1):
+            d = (datetime.now() - pd.Timedelta(days=i)).strftime('%Y-%m-%d')
+            dates.append(d)
+            counts.append(visit_counts.get(d, 0))
+            
         return jsonify({
             'success': True, 
             'total_patients': total_patients,
-            'patients_today': patients_today
+            'patients_today': patients_today,
+            'chart_dates': dates,
+            'chart_counts': counts
         })
     except Exception as e:
         print(f"Error in /dashboard_stats: {str(e)}")
         return jsonify({'success': False, 'message': 'Error retrieving stats'}), 500
 
-
-@app.route('/get_patient/<int:patient_id>')
-def get_patient(patient_id):
-    if not sheet:
-        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
+# --- Appointment Routes ---
+@app.route('/book_appointment', methods=['POST'])
+@login_required
+def book_appointment():
+    if not appointments_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
         
     try:
-        # Find the row corresponding to the patient_id
-        cell = sheet.find(str(patient_id), in_column=1) # Search in the first column for the ID
-        
-        if not cell:
-            return jsonify({'success': False, 'message': 'Patient not found'}), 404
-        
-        # Get the entire row's data
-        patient_row = sheet.row_values(cell.row)
-        
-        # Return data in the same format as before
-        return jsonify({
-            'success': True,
-            'patient_id': int(patient_row[0]),
-            'name': patient_row[1],
-            'age': int(patient_row[2]),
-            'problems': patient_row[3],
-            'last_visit': patient_row[4]
-        })
-
-    except Exception as e:
-        print(f"Error in /get_patient: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error retrieving patient'}), 500
-
-
-@app.route('/search_patient')
-def search_patient():
-    if not sheet:
-        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
-        
-    query = request.args.get('query', '').lower()
-    if not query:
-        return jsonify({'success': False, 'message': 'Please enter a search query'}), 400
-        
-    try:
-        all_records = sheet.get_all_records()
-        matches = []
-        
-        for patient in all_records:
-            # Search by ID (exact match) or Name (partial match)
-            if str(patient['id']) == query or query in patient['name'].lower():
-                matches.append(patient)
-                
-        if not matches:
-             return jsonify({'success': False, 'message': 'No patients found matching your query'}), 404
+        data = request.get_json()
+        # Required: patient_id, date, time
+        if not all(k in data for k in ['patient_id', 'date', 'time']):
+             return jsonify({'success': False, 'message': 'Missing required fields'}), 400
              
-        return jsonify({'success': True, 'patients': matches})
-
+        # Generate ID
+        all_appts = appointments_sheet.get_all_records()
+        next_id = len(all_appts) + 1
+        
+        new_appt = [
+            next_id,
+            data['patient_id'],
+            data.get('patient_name', 'Unknown'),
+            data['date'],
+            data['time'],
+            'Scheduled', # Status
+            data.get('notes', '')
+        ]
+        
+        appointments_sheet.append_row(new_appt)
+        return jsonify({'success': True, 'message': 'Appointment booked successfully'})
+        
     except Exception as e:
-        print(f"Error in /search_patient: {str(e)}")
+        print(f"Error booking appointment: {e}")
+        return jsonify({'success': False, 'message': 'Error booking appointment'}), 500
+
+@app.route('/get_appointments')
+@login_required
+def get_appointments():
+    if not appointments_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        # Get all appointments
+        # In a real app, you might want to filter by date (e.g. >= today)
+        records = appointments_sheet.get_all_records()
+        
+        # Filter for upcoming only? For now let's return all and let frontend sort/filter or just return all.
+        # Let's return all for simplicity as requested.
+        return jsonify({'success': True, 'appointments': records})
+    except Exception as e:
+         print(f"Error getting appointments: {e}")
+         return jsonify({'success': False, 'message': 'Error retrieving appointments'}), 500
+
+# --- Visit Routes ---
+@app.route('/add_visit', methods=['POST'])
+@login_required
+def add_visit():
+    if not visits_sheet or not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        data = request.get_json()
+        patient_id = data.get('patient_id')
+        
+        if not patient_id or not data.get('diagnosis'):
+            return jsonify({'success': False, 'message': 'Patient ID and Diagnosis are required'}), 400
+            
+        # Generate Visit ID
+        all_visits = visits_sheet.get_all_records()
+        visit_id = len(all_visits) + 1
+        
+        # Update Patient Last Visit
+        try:
+            cell = patients_sheet.find(str(patient_id), in_column=1)
+            patients_sheet.update_cell(cell.row, 5, datetime.now().strftime('%Y-%m-%d'))
+        except:
+            pass # If patient not found, we might still want to record visit? ideally not.
+            
+        new_visit = [
+            visit_id,
+            patient_id,
+            datetime.now().strftime('%Y-%m-%d %H:%M'),
+            data['diagnosis'],
+            data.get('prescription', ''),
+            data.get('notes', ''),
+            session.get('user', 'Unknown') # Doctor name
+        ]
+        
+        visits_sheet.append_row(new_visit)
+        return jsonify({'success': True, 'message': 'Visit recorded successfully'})
+        
+    except Exception as e:
+        print(f"Error adding visit: {e}")
+        return jsonify({'success': False, 'message': 'Error adding visit'}), 500
+
+@app.route('/get_visits/<int:patient_id>')
+@login_required
+def get_visits(patient_id):
+    if not visits_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        all_visits = visits_sheet.get_all_records()
+        # Filter by patient_id
+        patient_visits = [v for v in all_visits if v['patient_id'] == patient_id]
+        
+        # Sort by date desc
+        # patient_visits.sort(key=lambda x: x['date'], reverse=True) # String sort might be enough for ISO-ish dates
+        
+        return jsonify({'success': True, 'visits': patient_visits})
+    except Exception as e:
+        print(f"Error getting visits: {e}")
+        return jsonify({'success': False, 'message': 'Error retrieving visits'}), 500
+
+# --- Search Route ---
+@app.route('/search_patient')
+@login_required
+def search_patient():
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    query = request.args.get('query', '').lower().strip()
+    if not query:
+        return jsonify({'success': False, 'message': 'Query required'}), 400
+        
+    try:
+        all_patients = patients_sheet.get_all_records()
+        results = []
+        
+        for p in all_patients:
+            # Search by ID (exact) or Name (partial)
+            if str(p['id']) == query or query in p['name'].lower():
+                results.append(p)
+                
+        return jsonify({'success': True, 'patients': results})
+    except Exception as e:
+        print(f"Error searching patients: {e}")
         return jsonify({'success': False, 'message': 'Error searching patients'}), 500
 
-@app.route('/download_csv')
-def download_csv():
-    if not sheet:
-        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
+@app.route('/download_prescription/<int:visit_id>')
+@login_required
+def download_prescription(visit_id):
+    if not visits_sheet or not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
         
     try:
-        # Get all data from the sheet
-        all_records = sheet.get_all_records()
+        # 1. Find the visit
+        all_visits = visits_sheet.get_all_records()
+        visit = next((v for v in all_visits if v['visit_id'] == visit_id), None)
         
-        # Convert to a pandas DataFrame
-        df = pd.DataFrame(all_records)
+        if not visit:
+            return jsonify({'success': False, 'message': 'Visit not found'}), 404
+            
+        # 2. Find the patient
+        cell = patients_sheet.find(str(visit['patient_id']), in_column=1)
+        patient_row = patients_sheet.row_values(cell.row)
+        patient_name = patient_row[1]
         
-        # Prepare the file for sending
-        temp_csv = '/tmp/hospital_patients_data.csv' # Use /tmp for Vercel's writable directory
-        df.to_csv(temp_csv, index=False)
+        # 3. Generate PDF
+        pdf = FPDF()
+        pdf.add_page()
         
+        # Header
+        pdf.set_font("Arial", 'B', 20)
+        pdf.cell(0, 10, "Hospital Prescription", ln=True, align='C')
+        pdf.ln(10)
+        
+        # Patient Info
+        pdf.set_font("Arial", size=12)
+        pdf.cell(0, 10, f"Patient Name: {patient_name}", ln=True)
+        pdf.cell(0, 10, f"Patient ID: {visit['patient_id']}", ln=True)
+        pdf.cell(0, 10, f"Date: {visit['date']}", ln=True)
+        pdf.cell(0, 10, f"Doctor: {visit['doctor_name']}", ln=True)
+        pdf.ln(10)
+        
+        # Diagnosis & Rx
+        pdf.set_font("Arial", 'B', 14)
+        pdf.cell(0, 10, "Diagnosis:", ln=True)
+        pdf.set_font("Arial", size=12)
+        pdf.multi_cell(0, 10, visit['diagnosis'])
+        pdf.ln(5)
+        
+        pdf.set_font("Arial", 'B', 14)
+        pdf.cell(0, 10, "Prescription:", ln=True)
+        pdf.set_font("Arial", size=12)
+        pdf.multi_cell(0, 10, visit['prescription'])
+        pdf.ln(5)
+        
+        if visit.get('notes'):
+            pdf.set_font("Arial", 'B', 14)
+            pdf.cell(0, 10, "Notes:", ln=True)
+            pdf.set_font("Arial", size=12)
+            pdf.multi_cell(0, 10, visit['notes'])
+            
+        # Footer
+        pdf.set_y(-30)
+        pdf.set_font("Arial", 'I', 8)
+        pdf.cell(0, 10, "This is a computer-generated document.", align='C')
+        
+        # Output
         return send_file(
-            temp_csv,
-            mimetype='text/csv',
+            io.BytesIO(pdf.output(dest='S').encode('latin-1')),
+            mimetype='application/pdf',
             as_attachment=True,
-            download_name='hospital_patients_data.csv'
+            download_name=f"Prescription_{patient_name}_{visit['date'].split(' ')[0]}.pdf"
         )
+        
     except Exception as e:
-        print(f"Download error: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error downloading CSV file'}), 500
+        print(f"Error generating PDF: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error generating PDF'}), 500
 
-# This part is for local development, which we are no longer doing.
-# Vercel will run the app directly.
 if __name__ == '__main__':
     app.run(debug=True)
