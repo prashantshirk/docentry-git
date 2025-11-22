@@ -24,29 +24,42 @@ try:
     
     # Get credentials from Vercel Environment Variable
     creds_json_str = os.getenv("GOOGLE_CREDENTIALS_JSON")
-    if not creds_json_str:
-        raise ValueError("GOOGLE_CREDENTIALS_JSON environment variable not set on Vercel.")
-        
-    creds_dict = json.loads(creds_json_str)
-    creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPE)
+    
+    if creds_json_str:
+        creds_dict = json.loads(creds_json_str)
+        creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPE)
+    else:
+        # Fallback for local development
+        print("Env var not found. Checking for local credentials file...")
+        local_creds_file = "patient-app-backend-b56334f48a1b.json"
+        if os.path.exists(local_creds_file):
+            creds = Credentials.from_service_account_file(local_creds_file, scopes=SCOPE)
+        else:
+            raise ValueError("Credentials not found. Set GOOGLE_CREDENTIALS_JSON or place 'patient-app-backend-b56334f48a1b.json' in the root.")
     
     # Authorize the client
     client = gspread.authorize(creds)
     
     # --- FINAL VERSION: Open the Google Sheet by its ID ---
-    # This is the most reliable method.
     SPREADSHEET_ID = os.getenv("SPREADSHEET_ID")
-    if not SPREADSHEET_ID:
-        raise ValueError("SPREADSHEET_ID environment variable not set on Vercel.")
+    
+    if SPREADSHEET_ID:
+        spreadsheet = client.open_by_key(SPREADSHEET_ID)
+    else:
+        print("SPREADSHEET_ID env var not set. Attempting to open by name 'Hospital Patient Data'...")
+        try:
+            spreadsheet = client.open("Hospital Patient Data")
+        except gspread.exceptions.SpreadsheetNotFound:
+             print("Spreadsheet 'Hospital Patient Data' not found. Please set SPREADSHEET_ID or create the sheet.")
+             raise
 
-    spreadsheet = client.open_by_key(SPREADSHEET_ID)
     sheet = spreadsheet.sheet1
     
-    print("--- SUCCESS! --- Successfully connected to Google Sheets on Vercel.")
+    print("--- SUCCESS! --- Successfully connected to Google Sheets.")
 
 except Exception as e:
-    # If connection fails, print the error. This helps in debugging on Vercel.
-    print(f"CRITICAL ERROR connecting to Google Sheets on Vercel: {e}")
+    # If connection fails, print the error. This helps in debugging.
+    print(f"CRITICAL ERROR connecting to Google Sheets: {e}")
 
 
 # --- Flask Routes ---
@@ -127,6 +140,65 @@ def add_patient():
         return jsonify({'success': False, 'message': 'An unexpected server error occurred.'}), 500
 
 
+@app.route('/get_all_patients')
+def get_all_patients():
+    if not sheet:
+        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
+        
+    try:
+        # Get all records
+        all_records = sheet.get_all_records()
+        return jsonify({'success': True, 'patients': all_records})
+    except Exception as e:
+        print(f"Error in /get_all_patients: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error retrieving patients'}), 500
+
+
+@app.route('/delete_patient/<int:patient_id>', methods=['DELETE'])
+def delete_patient(patient_id):
+    if not sheet:
+        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
+        
+    try:
+        # Find the row corresponding to the patient_id
+        cell = sheet.find(str(patient_id), in_column=1)
+        
+        if not cell:
+            return jsonify({'success': False, 'message': 'Patient not found'}), 404
+            
+        # Delete the row
+        sheet.delete_rows(cell.row)
+        
+        return jsonify({'success': True, 'message': f'Patient ID {patient_id} deleted successfully'})
+    except Exception as e:
+        print(f"Error in /delete_patient: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error deleting patient'}), 500
+
+
+@app.route('/dashboard_stats')
+def dashboard_stats():
+    if not sheet:
+        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
+        
+    try:
+        all_records = sheet.get_all_records()
+        total_patients = len(all_records)
+        
+        # Calculate some basic stats
+        # For example, patients added today
+        today = datetime.now().strftime('%Y-%m-%d')
+        patients_today = sum(1 for p in all_records if p.get('last_visit') == today)
+        
+        return jsonify({
+            'success': True, 
+            'total_patients': total_patients,
+            'patients_today': patients_today
+        })
+    except Exception as e:
+        print(f"Error in /dashboard_stats: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error retrieving stats'}), 500
+
+
 @app.route('/get_patient/<int:patient_id>')
 def get_patient(patient_id):
     if not sheet:
@@ -155,6 +227,34 @@ def get_patient(patient_id):
     except Exception as e:
         print(f"Error in /get_patient: {str(e)}")
         return jsonify({'success': False, 'message': 'Error retrieving patient'}), 500
+
+
+@app.route('/search_patient')
+def search_patient():
+    if not sheet:
+        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
+        
+    query = request.args.get('query', '').lower()
+    if not query:
+        return jsonify({'success': False, 'message': 'Please enter a search query'}), 400
+        
+    try:
+        all_records = sheet.get_all_records()
+        matches = []
+        
+        for patient in all_records:
+            # Search by ID (exact match) or Name (partial match)
+            if str(patient['id']) == query or query in patient['name'].lower():
+                matches.append(patient)
+                
+        if not matches:
+             return jsonify({'success': False, 'message': 'No patients found matching your query'}), 404
+             
+        return jsonify({'success': True, 'patients': matches})
+
+    except Exception as e:
+        print(f"Error in /search_patient: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error searching patients'}), 500
 
 @app.route('/download_csv')
 def download_csv():
