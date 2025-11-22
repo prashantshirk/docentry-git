@@ -581,5 +581,44 @@ def download_prescription(visit_id):
         print(f"Error generating PDF: {str(e)}")
         return jsonify({'success': False, 'message': 'Error generating PDF'}), 500
 
+@app.route('/download_csv')
+@login_required
+def download_csv():
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+    
+    try:
+        import csv
+        from io import StringIO
+        
+        # Get all patient data
+        all_data = patients_sheet.get_all_values()
+        
+        if len(all_data) == 0:
+            return jsonify({'success': False, 'message': 'No data to export'}), 404
+        
+        # Create CSV in memory
+        si = StringIO()
+        writer = csv.writer(si)
+        
+        # Write all rows (including header)
+        for row in all_data:
+            writer.writerow(row)
+        
+        # Prepare response
+        output = si.getvalue()
+        si.close()
+        
+        return send_file(
+            io.BytesIO(output.encode('utf-8')),
+            mimetype='text/csv',
+            as_attachment=True,
+            download_name='patients_data.csv'
+        )
+        
+    except Exception as e:
+        print(f"Error generating CSV: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error generating CSV'}), 500
+
 if __name__ == '__main__':
     app.run(debug=True)
