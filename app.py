@@ -272,19 +272,27 @@ def delete_patient(patient_id):
         return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
         
     try:
-        # Find the row corresponding to the patient_id
-        cell = patients_sheet.find(str(patient_id), in_column=1)
+        # Use get_all_values to find the row index manually
+        all_values = patients_sheet.get_all_values()
         
-        if not cell:
+        row_to_delete = -1
+        # Iterate to find the row with the matching ID (Column 0)
+        # Row indices in gspread are 1-based
+        for i, row in enumerate(all_values):
+            if len(row) > 0 and str(row[0]) == str(patient_id):
+                row_to_delete = i + 1 # 1-based index
+                break
+        
+        if row_to_delete == -1:
             return jsonify({'success': False, 'message': 'Patient not found'}), 404
             
         # Delete the row
-        patients_sheet.delete_rows(cell.row)
+        patients_sheet.delete_rows(row_to_delete)
         
         return jsonify({'success': True, 'message': f'Patient ID {patient_id} deleted successfully'})
     except Exception as e:
         print(f"Error in /delete_patient: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error deleting patient'}), 500
+        return jsonify({'success': False, 'message': f'Error deleting patient: {str(e)}'}), 500
 
 
 from fpdf import FPDF
