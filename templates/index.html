@@ -244,12 +244,14 @@
             align-self: flex-end;
             background: #d1e7dd;
             color: #0f5132;
+            margin-left: auto;
         }
 
         .msg.patient {
             align-self: flex-start;
             background: #f8f9fa;
             border: 1px solid #dee2e6;
+            margin-right: auto;
         }
 
         .chat-input-area {
@@ -310,7 +312,7 @@
         <div>
             <div class="section">
                 <h3>Upcoming Appointments</h3>
-                <div id="appointments-list">Loading...</div>
+                <div id="appointments-list" style="max-height: 400px; overflow-y: auto;">Loading...</div>
             </div>
 
             <div class="section">
@@ -505,7 +507,7 @@
 
                 if (data.success && data.results.length > 0) {
                     const p = data.results[0];
-                    container.innerHTML = `
+                    let html = `
                     <div style="border:1px solid #ddd; padding:15px; border-radius:5px; margin-top:10px;">
                         <h4>${p.name} (ID: ${p.id})</h4>
                         <p>Age: ${p.age}</p>
@@ -516,8 +518,40 @@
                             <button onclick="openPatientInfo(${p.id})" class="btn btn-secondary">Details</button>
                             <button onclick="deletePatient(${p.id})" class="btn btn-danger">Delete</button>
                         </div>
-                    </div>
                     `;
+
+                    // Fetch and display visits
+                    try {
+                        const vRes = await fetch(`/get_visits/${p.id}`);
+                        const vData = await vRes.json();
+                        if (vData.success && vData.visits.length > 0) {
+                            html += '<h5 style="margin-top:20px; border-bottom:1px solid #eee; padding-bottom:5px;">Previous Visits</h5>';
+                            html += '<div style="max-height: 300px; overflow-y: auto;">';
+                            vData.visits.forEach(v => {
+                                html += `
+                                <div style="background:#f9f9f9; padding:10px; margin-bottom:10px; border-radius:5px; border-left: 3px solid var(--primary-color);">
+                                    <div style="font-weight:bold; display:flex; justify-content:space-between;">
+                                        <span>${v.date}</span>
+                                        <span style="font-size:0.9em; color:#666;">${v.doctor_name || ''}</span>
+                                    </div>
+                                    <div style="margin-top:5px;"><strong>Diagnosis:</strong> ${v.diagnosis}</div>
+                                    ${v.prescription ? `<div style="margin-top:5px; font-size:0.9em;"><strong>Rx:</strong> ${v.prescription}</div>` : ''}
+                                    ${v.notes ? `<div style="margin-top:5px; font-size:0.9em; color:#555;"><em>${v.notes}</em></div>` : ''}
+                                </div>
+                                `;
+                            });
+                            html += '</div>';
+                        } else {
+                            html += '<p style="margin-top:15px; color:#666;">No previous visits found.</p>';
+                        }
+                    } catch (e) {
+                        console.error('Error fetching visits', e);
+                        html += '<p style="color:red;">Error loading visits.</p>';
+                    }
+
+                    html += '</div>'; // Close main div
+                    container.innerHTML = html;
+
                 } else {
                     container.innerHTML = '<p>No patient found.</p>';
                 }
