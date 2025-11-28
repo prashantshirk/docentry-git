@@ -314,13 +314,63 @@ def add_patient():
                 # Combine old and new problems
                 updated_problems = f"{existing_problems}, {new_problems}" if existing_problems else new_problems
                 
-                # Update phone if provided
-                if 'phone' in data:
-                    patients_sheet.update_cell(cell.row, 4, data['phone'])  # Column 4: phone
-                
                 # Update address if provided
                 if 'address' in data:
                     patients_sheet.update_cell(cell.row, 5, data['address'])  # Column 5: address
+                
+                # Update problems and last_visit
+                patients_sheet.update_cell(cell.row, 6, updated_problems)  # Column 6: problems
+                patients_sheet.update_cell(cell.row, 7, datetime.now().strftime('%Y-%m-%d'))  # Column 7: last_visit
+                
+                # INVALIDATE CACHE
+                data_cache.invalidate('patients_all')
+                
+                return jsonify({
+                    'success': True,
+                    'message': f"Patient ID {patient_id} updated successfully."
+                })
+
+            except gspread.exceptions.CellNotFound:
+                # This error occurs if the find() method doesn't find the ID
+                return jsonify({'success': False, 'message': f"Update failed: Patient ID {patient_id} not found."}), 404
+        
+        # --- CREATE NEW PATIENT ---
+        else:
+            # For new patients, name, age, and problems are required
+            if not all(key in data for key in ['name', 'age', 'problems']):
+                return jsonify({'success': False, 'message': 'Name, Age, and Problems are required for new patients.'}), 400
+
+            # Get all records to determine the next patient_id - CACHED READ
+            all_records = data_cache.get('patients_all', lambda: patients_sheet.get_all_records())
+            # The new ID is the number of header rows (1) + number of data rows
+            next_id = len(all_records) + 1
+            
+            # Create the new row to be added
+            new_row = [
+                next_id,
+                data['name'],
+                data['age'],
+                data.get('phone', ''),  # Phone number (optional)
+                data.get('address', ''),  # Address (optional)
+                data['problems'],
+                datetime.now().strftime('%Y-%m-%d')
+            ]
+            
+            # Append the new row to the sheet
+            patients_sheet.append_row(new_row)
+            
+            # INVALIDATE CACHE
+            data_cache.invalidate('patients_all')
+            
+            return jsonify({
+                'success': True,
+                'message': f"New patient added successfully! Patient ID: {next_id}",
+                'patient_id': next_id
+            })
+
+    except Exception as e:
+        print(f"Error in /add_patient: {str(e)}")
+        return jsonify({'success': False, 'message': 'An unexpected server error occurred.'}), 500
 
 @app.route('/patient/send_message', methods=['POST'])
 @patient_login_required
@@ -335,7 +385,8 @@ def patient_send_message():
         if not content:
             return jsonify({'success': False, 'message': 'Message cannot be empty'}), 400
             
-        all_msgs = messages_sheet.get_all_records()
+        # CACHED READ
+        all_msgs = data_cache.get('messages_all', lambda: messages_sheet.get_all_records())
         next_id = len(all_msgs) + 1
         
         new_msg = [
@@ -347,6 +398,10 @@ def patient_send_message():
         ]
         
         messages_sheet.append_row(new_msg)
+        
+        # INVALIDATE CACHE
+        data_cache.invalidate('messages_all')
+        
         return jsonify({'success': True})
         
     except Exception as e:
@@ -430,12 +485,43 @@ def patient_signup_page():
              
         # Proceed to update (requires API call)
         try:
+            cell = patients_sheet.find(str(patient_id), in_column=1)
+            
+            # Create password hash
+            hashed_pw = generate_password_hash(password)
+            
+            # Update patient row with password hash (Column 8)
+            patients_sheet.update_cell(cell.row, 8, hashed_pw)
+            
+            # INVALIDATE CACHE
+            data_cache.invalidate('patients_all')
+            
+            return jsonify({'success': True, 'message': 'Account created successfully'})
+            
+        except gspread.exceptions.CellNotFound:
+             # Should not happen if cache was correct, but possible if race condition
+             return jsonify({'success': False, 'message': 'Patient ID not found (DB error).'}), 404
+            
+    except Exception as e:
+        print(f"Patient signup error: {e}")
+        return jsonify({'success': False, 'message': 'Signup failed'}), 500
+
+@app.route('/admin/get_messages')
+@login_required
+def get_messages():
+    if not messages_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    patient_id = request.args.get('patient_id')
+    if not patient_id:
+        return jsonify({'success': False, 'message': 'Patient ID required'}), 400
         
     try:
-        all_msgs = messages_sheet.get_all_records()
-        # Filter by patient_id
-        chat_history = [m for m in all_msgs if str(m['patient_id']) == str(patient_id)]
-        return jsonify({'success': True, 'messages': chat_history})
+        # CACHED READ
+        all_msgs = data_cache.get('messages_all', lambda: messages_sheet.get_all_records())
+        patient_msgs = [m for m in all_msgs if str(m['patient_id']) == str(patient_id)]
+        
+        return jsonify({'success': True, 'messages': patient_msgs})
     except Exception as e:
         print(f"Error getting messages: {e}")
         return jsonify({'success': False, 'message': 'Error retrieving messages'}), 500
@@ -454,7 +540,8 @@ def admin_send_message():
         if not patient_id or not content:
             return jsonify({'success': False, 'message': 'Missing data'}), 400
             
-        all_msgs = messages_sheet.get_all_records()
+        # CACHED READ
+        all_msgs = data_cache.get('messages_all', lambda: messages_sheet.get_all_records())
         next_id = len(all_msgs) + 1
         
         new_msg = [
@@ -466,6 +553,10 @@ def admin_send_message():
         ]
         
         messages_sheet.append_row(new_msg)
+        
+        # INVALIDATE CACHE
+        data_cache.invalidate('messages_all')
+        
         return jsonify({'success': True})
         
     except Exception as e:
