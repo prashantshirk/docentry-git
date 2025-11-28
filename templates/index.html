@@ -569,9 +569,9 @@
                 if (!res.ok) throw new Error(`Server returned ${res.status}`);
                 const data = await res.json();
                 const div = document.getElementById('patient_info');
-                if (data.success && data.patients.length > 0) {
+                if (data.success && data.results.length > 0) {
                     let html = '';
-                    for (const p of data.patients) {
+                    for (const p of data.results) {
                         const pData = JSON.stringify(p).replace(/"/g, '&quot;');
                         html += `
                         <div style="background:#fff; border:1px solid #ddd; padding:15px; margin-top:10px; border-radius:5px;">
