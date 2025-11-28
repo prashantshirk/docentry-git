@@ -4,3 +4,4 @@ gspread-dataframe
 pandas
 google-auth-oauthlib
 fpdf
+Flask-Limiter==3.5.0
