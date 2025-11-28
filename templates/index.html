@@ -287,7 +287,6 @@
         <a href="/logout" class="btn btn-danger" style="text-decoration: none;">Logout</a>
     </div>
 
-    <!-- Stats Cards -->
     <div class="stats-grid">
         <div class="stat-card">
             <div class="stat-number" id="total-patients">-</div>
@@ -308,7 +307,6 @@
     </div>
 
     <div class="content-grid">
-        <!-- Left: Appointments & Search -->
         <div>
             <div class="section">
                 <h3>Upcoming Appointments</h3>
@@ -325,7 +323,6 @@
             </div>
         </div>
 
-        <!-- Right: Add Patient -->
         <div>
             <div class="section">
                 <h3>Add New Patient</h3>
@@ -342,7 +339,6 @@
         </div>
     </div>
 
-    <!-- Messages Modal -->
     <div id="messagesModal" class="modal">
         <div class="modal-content" style="max-width: 800px;">
             <span class="close-btn"
@@ -350,7 +346,6 @@
             <h3>Messages</h3>
             <div class="chat-modal-body">
                 <div class="chat-sidebar" id="chat-threads">
-                    <!-- Threads load here -->
                 </div>
                 <div class="chat-main">
                     <div style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold; background: #f8f9fa;"
@@ -368,7 +363,6 @@
         </div>
     </div>
 
-    <!-- Patient Info Modal -->
     <div id="patientInfoModal" class="modal">
         <div class="modal-content">
             <span class="close-btn"
@@ -382,7 +376,6 @@
         </div>
     </div>
 
-    <!-- Other Modals -->
     <div id="viewAllModal" class="modal">
         <div class="modal-content">
             <span class="close-btn"
@@ -394,7 +387,6 @@
         </div>
     </div>
 
-    <!-- Add Visit Modal -->
     <div id="addVisitModal" class="modal">
         <div class="modal-content">
             <span class="close-btn"
@@ -409,7 +401,6 @@
         </div>
     </div>
 
-    <!-- Book Appointment Modal -->
     <div id="bookApptModal" class="modal">
         <div class="modal-content">
             <span class="close-btn"
@@ -464,12 +455,13 @@
                     }
                     let html = '';
                     data.appointments.forEach(appt => {
+                        // FIXED: Added single quotes around appt.appt_id
                         html += `
                         <div class="appointment-card" style="border:1px solid #eee; padding:10px; margin-bottom:10px; border-radius:5px;">
                             <div style="font-weight:bold;">${appt.patient_name}</div>
                             <div>${appt.date} at ${appt.time}</div>
                             <div style="font-size:0.9em; color:#666;">${appt.issue}</div>
-                            <button onclick="deleteAppointment(${appt.appt_id})" class="btn btn-danger" style="padding:5px 10px; font-size:0.8em; margin-top:5px;">Cancel</button>
+                            <button onclick="deleteAppointment('${appt.appt_id}')" class="btn btn-danger" style="padding:5px 10px; font-size:0.8em; margin-top:5px;">Cancel</button>
                         </div>
                         `;
                     });
@@ -507,16 +499,17 @@
 
                 if (data.success && data.results.length > 0) {
                     const p = data.results[0];
+                    // FIXED: Added single quotes around p.id in all onclick functions
                     let html = `
                     <div style="border:1px solid #ddd; padding:15px; border-radius:5px; margin-top:10px;">
                         <h4>${p.name} (ID: ${p.id})</h4>
                         <p>Age: ${p.age}</p>
                         <p>Phone: ${p.phone}</p>
                         <div style="display:flex; gap:10px; margin-top:10px;">
-                            <button onclick="openAddVisit(${p.id})" class="btn btn-success">Add Visit</button>
-                            <button onclick="openBookAppt(${p.id}, '${p.name}')" class="btn btn-info">Book Appt</button>
-                            <button onclick="openPatientInfo(${p.id})" class="btn btn-secondary">Details</button>
-                            <button onclick="deletePatient(${p.id})" class="btn btn-danger">Delete</button>
+                            <button onclick="openAddVisit('${p.id}')" class="btn btn-success">Add Visit</button>
+                            <button onclick="openBookAppt('${p.id}', '${p.name}')" class="btn btn-info">Book Appt</button>
+                            <button onclick="openPatientInfo('${p.id}')" class="btn btn-secondary">Details</button>
+                            <button onclick="deletePatient('${p.id}')" class="btn btn-danger">Delete</button>
                         </div>
                     `;
 
