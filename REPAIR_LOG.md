@@ -36,10 +36,12 @@
     -   **NEW:** Added `/admin/get_chat_threads` route to support DM-style chat interface.
     -   **UI:** Completely revamped `index.html` layout:
         -   Added dedicated "Messages" section (Instagram-style).
-        -   Split view: Stats/Appointments/Search on left, Chat on right.
+        -   **UPDATE:** Moved Chat to a Modal triggered by a "Messages" card (per user request).
+        -   **RESTORED:** Address field in Add Patient form.
         -   Real-time polling for new messages.
     -   **FIXED:** `dashboard_stats` was checking the wrong column for "Added Today" (Address instead of Date). Corrected to index 6.
     -   **FIXED:** `get_patient_data` now includes safety checks to prevent crashes if patient data rows are incomplete.
+    -   **IMPROVED:** Frontend data rendering now handles case-insensitive keys (e.g. 'Date' vs 'date') to be more robust against manual sheet edits.
     -   Verified `book_appointment` routes accept new fields.
     -   Verified `delete_appointment` route exists.
 
