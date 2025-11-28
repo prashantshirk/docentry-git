@@ -32,6 +32,12 @@
 -   **Changes:**
     -   Added `/health` route for database connection diagnostics.
     -   Added `/setup_db` route to auto-repair missing sheets/headers.
+    -   **FIXED:** `delete_appointment` now uses correct key `appt_id` instead of `id`.
+    -   **NEW:** Added `/admin/get_chat_threads` route to support DM-style chat interface.
+    -   **UI:** Completely revamped `index.html` layout:
+        -   Added dedicated "Messages" section (Instagram-style).
+        -   Split view: Stats/Appointments/Search on left, Chat on right.
+        -   Real-time polling for new messages.
     -   **FIXED:** `dashboard_stats` was checking the wrong column for "Added Today" (Address instead of Date). Corrected to index 6.
     -   **FIXED:** `get_patient_data` now includes safety checks to prevent crashes if patient data rows are incomplete.
     -   Verified `book_appointment` routes accept new fields.

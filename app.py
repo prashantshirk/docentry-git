@@ -503,7 +503,7 @@ def delete_appointment(appt_id):
         row_to_delete = None
         
         for i, appt in enumerate(all_appts):
-            if str(appt['id']) == str(appt_id):
+            if str(appt['appt_id']) == str(appt_id):
                 row_to_delete = i + 2
                 break
         
@@ -952,6 +952,52 @@ def patient_send_message():
         return jsonify({'success': False, 'message': 'Error sending message'}), 500
 
 # --- Admin Chat Routes ---
+
+@app.route('/admin/get_chat_threads')
+@login_required
+def get_chat_threads():
+    if not messages_sheet or not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+    
+    try:
+        all_msgs = messages_sheet.get_all_records()
+        # Use get_all_values for patients to avoid header issues if any
+        p_values = patients_sheet.get_all_values()
+        patient_map = {}
+        if len(p_values) > 1:
+            for row in p_values[1:]:
+                if row: patient_map[str(row[0])] = row[1]
+        
+        threads = {}
+        for m in all_msgs:
+            pid = str(m['patient_id'])
+            if pid not in threads:
+                threads[pid] = {
+                    'patient_id': pid,
+                    'patient_name': patient_map.get(pid, f'Patient {pid}'),
+                    'last_message': '',
+                    'timestamp': '',
+                    'unread': False
+                }
+            
+            threads[pid]['last_message'] = m['content']
+            threads[pid]['timestamp'] = m['timestamp']
+            # If last message is from patient, treat as unread/new
+            if m['sender'] == 'patient':
+                threads[pid]['unread'] = True
+            else:
+                threads[pid]['unread'] = False
+                
+        # Convert to list and sort
+        thread_list = list(threads.values())
+        # Sort by timestamp descending (newest first)
+        thread_list.sort(key=lambda x: x['timestamp'], reverse=True)
+        
+        return jsonify({'success': True, 'threads': thread_list})
+        
+    except Exception as e:
+        print(f"Error getting threads: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/admin/get_messages/<int:patient_id>')
 @login_required

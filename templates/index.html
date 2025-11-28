@@ -13,148 +13,230 @@
             --secondary-color: #6c757d;
             --success-color: #28a745;
             --danger-color: #dc3545;
-            --background-color: #f4f6f9;
+            --bg-color: #f4f6f9;
             --card-bg: #ffffff;
             --text-color: #333;
+            --border-color: #dee2e6;
         }
 
         body {
             font-family: 'Roboto', sans-serif;
-            background-color: var(--background-color);
+            background-color: var(--bg-color);
             color: var(--text-color);
             margin: 0;
             padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
         }
 
         .main-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 30px;
+            margin-bottom: 20px;
             background: var(--card-bg);
-            padding: 20px;
+            padding: 15px 20px;
             border-radius: 10px;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            position: relative;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
         }
 
-        .dashboard-stats {
-            display: flex;
+        /* Layout Grid */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
             gap: 20px;
-            margin-bottom: 30px;
-            flex-wrap: wrap;
+            flex: 1;
+            min-height: 0;
+            /* Important for scrolling */
+        }
+
+        .left-col {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+
+        .right-col {
+            background: var(--card-bg);
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        /* Stats */
+        .stats-row {
+            display: flex;
+            gap: 15px;
         }
 
         .stat-card {
             flex: 1;
             background: var(--card-bg);
-            padding: 20px;
+            padding: 15px;
             border-radius: 10px;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
             text-align: center;
-            min-width: 200px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
         }
 
         .stat-number {
-            font-size: 2em;
+            font-size: 1.8em;
             font-weight: bold;
             color: var(--primary-color);
         }
 
-        .container {
-            display: flex;
-            gap: 20px;
-            flex-wrap: wrap;
-        }
-
+        /* Sections */
         .section {
-            flex: 1;
             background: var(--card-bg);
-            padding: 25px;
+            padding: 20px;
             border-radius: 10px;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            min-width: 300px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
         }
 
-        .form-group {
-            margin-bottom: 15px;
+        /* Chat UI (Instagram Style) */
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
         }
 
-        .form-group label {
-            display: block;
+        .chat-list {
+            flex: 1;
+            overflow-y: auto;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .chat-thread {
+            padding: 15px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .chat-thread:hover {
+            background: #f8f9fa;
+        }
+
+        .chat-thread.active {
+            background: #e3f2fd;
+        }
+
+        .chat-thread.unread {
+            border-left: 4px solid var(--primary-color);
+            background: #f0f7ff;
+        }
+
+        .thread-header {
+            display: flex;
+            justify-content: space-between;
             margin-bottom: 5px;
-            font-weight: 500;
         }
 
-        .form-group input,
-        .form-group textarea,
-        .form-group select {
-            width: 100%;
+        .thread-name {
+            font-weight: bold;
+        }
+
+        .thread-time {
+            font-size: 0.8em;
+            color: #888;
+        }
+
+        .thread-preview {
+            font-size: 0.9em;
+            color: #666;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .chat-window {
+            height: 60%;
+            /* Adjust based on preference */
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+        }
+
+        .chat-window-header {
+            padding: 10px 15px;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: bold;
+            background: #f8f9fa;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: #f9f9f9;
+        }
+
+        .chat-input-area {
             padding: 10px;
-            border: 1px solid #ced4da;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 10px;
+        }
+
+        .msg {
+            max-width: 80%;
+            padding: 8px 12px;
+            border-radius: 15px;
+            font-size: 0.9em;
+        }
+
+        .msg.admin {
+            align-self: flex-end;
+            background: #d1e7dd;
+            color: #0f5132;
+        }
+
+        .msg.patient {
+            align-self: flex-start;
+            background: #fff;
+            border: 1px solid #dee2e6;
+        }
+
+        /* Forms & Buttons */
+        input,
+        textarea,
+        select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 10px;
+            border: 1px solid var(--border-color);
             border-radius: 5px;
             box-sizing: border-box;
         }
 
         .btn {
-            padding: 10px 20px;
+            padding: 8px 15px;
             border: none;
             border-radius: 5px;
             cursor: pointer;
             color: white;
             font-weight: 500;
-            width: 100%;
-            margin-top: 5px;
         }
 
         .btn-primary {
-            background-color: var(--primary-color);
-        }
-
-        .btn-secondary {
-            background-color: var(--secondary-color);
+            background: var(--primary-color);
         }
 
         .btn-danger {
-            background-color: var(--danger-color);
+            background: var(--danger-color);
         }
 
-        /* Patient Card */
-        .patient-card {
-            border: 1px solid #dee2e6;
-            border-radius: 8px;
-            padding: 15px;
-            margin-top: 15px;
-            background: #fff;
-        }
-
-        .patient-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid #eee;
-            padding-bottom: 10px;
-            margin-bottom: 10px;
-        }
-
-        .patient-actions {
-            display: flex;
-            gap: 10px;
-            margin-top: 15px;
-            flex-wrap: wrap;
-        }
-
-        .patient-actions button {
-            flex: 1;
-        }
-
-        /* Visit Card */
-        .visit-card {
-            background: #f8f9fa;
-            border: 1px solid #e9ecef;
-            border-radius: 6px;
-            padding: 10px;
-            margin-top: 8px;
+        .btn-secondary {
+            background: var(--secondary-color);
         }
 
         /* Modals */
@@ -165,72 +247,18 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background-color: rgba(0, 0, 0, 0.5);
+            background: rgba(0, 0, 0, 0.5);
             justify-content: center;
             align-items: center;
             z-index: 1000;
         }
 
         .modal-content {
-            background-color: #fff;
+            background: #fff;
             padding: 25px;
             border-radius: 10px;
             width: 90%;
             max-width: 500px;
-            position: relative;
-            max-height: 90vh;
-            overflow-y: auto;
-        }
-
-        .close-btn {
-            position: absolute;
-            top: 10px;
-            right: 15px;
-            font-size: 24px;
-            cursor: pointer;
-        }
-
-        /* Chat */
-        .chat-msg {
-            padding: 8px 12px;
-            border-radius: 15px;
-            margin-bottom: 8px;
-            max-width: 80%;
-        }
-
-        .chat-msg.admin {
-            background: #d4edda;
-            color: #155724;
-            align-self: flex-end;
-            margin-left: auto;
-        }
-
-        .chat-msg.patient {
-            background: #e2e3e5;
-            color: #383d41;
-            align-self: flex-start;
-        }
-
-        #message-container {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 2000;
-        }
-
-        .alert {
-            padding: 15px;
-            margin-bottom: 10px;
-            border-radius: 5px;
-            color: white;
-        }
-
-        .alert-success {
-            background-color: var(--success-color);
-        }
-
-        .alert-error {
-            background-color: var(--danger-color);
         }
     </style>
 </head>
@@ -238,181 +266,143 @@
 <body>
 
     <div class="main-header">
-        <h1>Hospital Admin Dashboard</h1>
-        <a href="/logout" class="btn btn-danger" style="width: auto;">Logout</a>
+        <h2>Hospital Admin</h2>
+        <a href="/logout" class="btn btn-danger" style="text-decoration: none;">Logout</a>
     </div>
 
-    <!-- Stats Row -->
-    <div class="dashboard-stats">
-        <div class="stat-card">
-            <div class="stat-number" id="total-patients">-</div>
-            <div class="stat-label">Total Patients</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-number" id="patients-today">-</div>
-            <div class="stat-label">Added Today</div>
-        </div>
-        <div class="section" style="flex: 2;">
-            <h3>Upcoming Appointments</h3>
-            <div id="appointments-list">Loading...</div>
-        </div>
-        <div class="stat-card" style="cursor: pointer;" onclick="openViewAllModal()">
-            <div class="stat-number"><i class="fas fa-list"></i></div>
-            <div class="stat-label">View All Patients</div>
-        </div>
-    </div>
+    <div class="dashboard-grid">
+        <!-- LEFT COLUMN -->
+        <div class="left-col">
+            <!-- Stats -->
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-number" id="total-patients">-</div>
+                    <div>Total Patients</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="patients-today">-</div>
+                    <div>Added Today</div>
+                </div>
+                <div class="stat-card" style="cursor: pointer;" onclick="openViewAllModal()">
+                    <div class="stat-number"><i class="fas fa-users"></i></div>
+                    <div>View All</div>
+                </div>
+            </div>
 
-    <div class="container">
-        <!-- Add/Update Patient -->
-        <div class="section">
-            <h2>Add / Update Patient</h2>
-            <input type="hidden" id="patient_id">
-            <div class="form-group">
-                <label>Name</label>
-                <input type="text" id="name" placeholder="Name">
+            <!-- Appointments -->
+            <div class="section">
+                <h3>Upcoming Appointments</h3>
+                <div id="appointments-list">Loading...</div>
             </div>
-            <div class="form-group">
-                <label>Age</label>
-                <input type="number" id="age" placeholder="Age">
+
+            <!-- Search -->
+            <div class="section">
+                <h3>Search Patient</h3>
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="search_query" placeholder="ID or Name">
+                    <button onclick="searchPatient()" class="btn btn-primary" style="width: auto;">Search</button>
+                </div>
+                <div id="patient_info"></div>
             </div>
-            <div class="form-group">
-                <label>Phone</label>
-                <input type="tel" id="phone" placeholder="Phone">
+
+            <!-- Add Patient (Collapsible details could be better but keeping simple) -->
+            <div class="section">
+                <h3>Add New Patient</h3>
+                <input type="text" id="new_name" placeholder="Name">
+                <div style="display: flex; gap: 10px;">
+                    <input type="number" id="new_age" placeholder="Age">
+                    <input type="tel" id="new_phone" placeholder="Phone">
+                </div>
+                <textarea id="new_problems" rows="2" placeholder="Problems"></textarea>
+                <button onclick="addPatient()" class="btn btn-primary">Add Patient</button>
             </div>
-            <div class="form-group">
-                <label>Address</label>
-                <textarea id="address" rows="2"></textarea>
-            </div>
-            <div class="form-group">
-                <label>Problems</label>
-                <textarea id="problems" rows="3"></textarea>
-            </div>
-            <button onclick="addOrUpdatePatient()" class="btn btn-primary">Save Patient</button>
-            <button onclick="clearInputs()" class="btn btn-secondary">Clear</button>
         </div>
 
-        <!-- Search Patient -->
-        <div class="section">
-            <h2>Search Patient</h2>
-            <div class="form-group">
-                <input type="text" id="search_query" placeholder="Enter Patient ID or Name">
+        <!-- RIGHT COLUMN: MESSAGES -->
+        <div class="right-col">
+            <div class="chat-container">
+                <div style="padding: 15px; border-bottom: 1px solid #eee; background: #f8f9fa;">
+                    <h3 style="margin: 0;">Messages</h3>
+                </div>
+
+                <!-- Thread List -->
+                <div class="chat-list" id="chat-threads">
+                    <div style="padding: 20px; text-align: center; color: #999;">Loading chats...</div>
+                </div>
+
+                <!-- Chat Window -->
+                <div class="chat-window" id="chat-window" style="display: none;">
+                    <div class="chat-window-header">
+                        <span id="chat-with-name">Select a chat</span>
+                        <input type="hidden" id="current-chat-id">
+                    </div>
+                    <div class="chat-messages" id="chat-messages"></div>
+                    <div class="chat-input-area">
+                        <input type="text" id="chat-input" placeholder="Type a message...">
+                        <button onclick="sendChatMessage()" class="btn btn-primary" style="width: auto;">Send</button>
+                    </div>
+                </div>
+                <div id="no-chat-selected"
+                    style="flex: 1; display: flex; align-items: center; justify-content: center; color: #999; background: #fff;">
+                    Select a conversation to start chatting
+                </div>
             </div>
-            <button onclick="searchPatient()" class="btn btn-primary">Search</button>
-            <div id="patient_info"></div>
         </div>
     </div>
 
     <!-- Modals -->
-    <!-- View All Modal -->
     <div id="viewAllModal" class="modal">
         <div class="modal-content" style="max-width: 800px;">
-            <span class="close-btn" onclick="closeModal('viewAllModal')">&times;</span>
-            <h2>All Patients</h2>
-            <div id="all-patients-container">Loading...</div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:15px;">
+                <h3>All Patients</h3>
+                <span onclick="document.getElementById('viewAllModal').style.display='none'"
+                    style="cursor:pointer; font-size:1.5em;">&times;</span>
+            </div>
+            <div id="all-patients-container" style="max-height: 400px; overflow-y: auto;"></div>
             <button onclick="window.location.href='/download_csv'" class="btn btn-primary"
                 style="margin-top: 15px;">Download CSV</button>
         </div>
     </div>
 
-    <!-- Chat Modal -->
-    <div id="chatModal" class="modal">
-        <div class="modal-content">
-            <span class="close-btn" onclick="closeChatModal()">&times;</span>
-            <h2>Chat with <span id="chat_patient_name"></span></h2>
-            <input type="hidden" id="chat_patient_id">
-            <div id="admin-chat-box"
-                style="height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column;">
-            </div>
-            <div style="display: flex; gap: 10px;">
-                <input type="text" id="admin-chat-msg" placeholder="Type message...">
-                <button onclick="sendAdminMessage()" class="btn btn-primary" style="width: auto;">Send</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Add Visit Modal -->
     <div id="addVisitModal" class="modal">
         <div class="modal-content">
-            <span class="close-btn" onclick="closeModal('addVisitModal')">&times;</span>
-            <h2>Add Visit</h2>
-            <input type="hidden" id="visit_patient_id">
-            <p>Patient: <span id="visit_patient_name"></span></p>
-            <div class="form-group">
-                <label>Diagnosis</label>
-                <input type="text" id="visit_diagnosis">
-            </div>
-            <div class="form-group">
-                <label>Prescription</label>
-                <textarea id="visit_prescription" rows="3"></textarea>
-            </div>
-            <div class="form-group">
-                <label>Notes</label>
-                <textarea id="visit_notes" rows="2"></textarea>
-            </div>
-            <button onclick="submitVisit()" class="btn btn-primary">Save Visit</button>
+            <h3>Add Visit</h3>
+            <input type="hidden" id="visit_pid">
+            <input type="text" id="visit_diag" placeholder="Diagnosis">
+            <textarea id="visit_rx" placeholder="Prescription"></textarea>
+            <textarea id="visit_notes" placeholder="Notes"></textarea>
+            <button onclick="submitVisit()" class="btn btn-primary">Save</button>
+            <button onclick="document.getElementById('addVisitModal').style.display='none'"
+                class="btn btn-secondary">Cancel</button>
         </div>
     </div>
 
-    <!-- Book Appointment Modal -->
     <div id="bookApptModal" class="modal">
         <div class="modal-content">
-            <span class="close-btn" onclick="closeModal('bookApptModal')">&times;</span>
-            <h2>Book Appointment</h2>
-            <input type="hidden" id="appt_patient_id">
-            <input type="hidden" id="appt_patient_name">
-            <p>Patient: <span id="appt_patient_display"></span></p>
-            <div class="form-group">
-                <label>Date</label>
-                <input type="date" id="appt_date">
-            </div>
-            <div class="form-group">
-                <label>Time</label>
-                <input type="time" id="appt_time">
-            </div>
-            <div class="form-group">
-                <label>Doctor</label>
-                <input type="text" id="appt_doctor">
-            </div>
-            <div class="form-group">
-                <label>Reason/Issue</label>
-                <input type="text" id="appt_issue">
-            </div>
-            <div class="form-group">
-                <label>Notes</label>
-                <textarea id="appt_notes"></textarea>
-            </div>
-            <button onclick="submitAppointment()" class="btn btn-primary">Book</button>
+            <h3>Book Appointment</h3>
+            <input type="hidden" id="appt_pid">
+            <input type="hidden" id="appt_pname">
+            <input type="date" id="appt_date">
+            <input type="time" id="appt_time">
+            <input type="text" id="appt_doc" placeholder="Doctor">
+            <input type="text" id="appt_issue" placeholder="Issue">
+            <button onclick="submitAppt()" class="btn btn-primary">Book</button>
+            <button onclick="document.getElementById('bookApptModal').style.display='none'"
+                class="btn btn-secondary">Cancel</button>
         </div>
     </div>
 
-    <div id="message-container"></div>
-
     <script>
-        // --- Utility Functions ---
-        function showMessage(msg, isSuccess) {
-            const container = document.getElementById('message-container');
-            const div = document.createElement('div');
-            div.className = `alert ${isSuccess ? 'alert-success' : 'alert-error'}`;
-            div.innerText = msg;
-            container.appendChild(div);
-            setTimeout(() => div.remove(), 3000);
-        }
+        // --- Init ---
+        window.onload = function () {
+            loadStats();
+            loadAppts();
+            loadThreads();
+            setInterval(loadThreads, 5000); // Poll for new messages
+        };
 
-        function closeModal(id) {
-            document.getElementById(id).style.display = 'none';
-        }
-
-        function clearInputs() {
-            document.getElementById('patient_id').value = '';
-            document.getElementById('name').value = '';
-            document.getElementById('age').value = '';
-            document.getElementById('phone').value = '';
-            document.getElementById('address').value = '';
-            document.getElementById('problems').value = '';
-        }
-
-        // --- Data Loading ---
-        async function loadDashboardStats() {
+        // --- Stats ---
+        async function loadStats() {
             try {
                 const res = await fetch('/dashboard_stats');
                 const data = await res.json();
@@ -420,315 +410,270 @@
                     document.getElementById('total-patients').innerText = data.total_patients;
                     document.getElementById('patients-today').innerText = data.patients_today;
                 }
-            } catch (e) { console.error(e); }
+            } catch (e) { }
         }
 
-        async function loadAppointments() {
-            const container = document.getElementById('appointments-list');
+        // --- Appointments ---
+        async function loadAppts() {
             try {
                 const res = await fetch('/get_appointments');
                 const data = await res.json();
-                if (data.success) {
-                    if (data.appointments.length === 0) {
-                        container.innerHTML = '<p>No upcoming appointments.</p>';
-                        return;
-                    }
-                    // Sort by date/time
+                const list = document.getElementById('appointments-list');
+                if (data.success && data.appointments.length > 0) {
                     data.appointments.sort((a, b) => new Date(a.date + ' ' + a.time) - new Date(b.date + ' ' + b.time));
-
-                    let html = '<ul style="list-style:none; padding:0;">';
+                    let html = '';
                     data.appointments.forEach(a => {
                         html += `
-                        <li style="background:#fff; padding:10px; border-bottom:1px solid #eee; margin-bottom:5px;">
-                            <div style="display:flex; justify-content:space-between;">
-                                <strong>${a.date} ${a.time}</strong>
-                                <span class="badge">${a.status}</span>
+                        <div style="background:#fff; padding:10px; border:1px solid #eee; border-radius:5px; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <strong>${a.date} ${a.time}</strong><br>
+                                <small>${a.patient_name} (${a.issue || 'Checkup'})</small>
                             </div>
-                            <div>${a.patient_name} (ID: ${a.patient_id})</div>
-                            <div style="font-size:0.9em; color:#666;">Doc: ${a.doctor || '-'} | Issue: ${a.issue || '-'}</div>
-                            <button onclick="deleteAppointment(${a.appt_id})" class="btn btn-danger" style="padding:2px 5px; width:auto; font-size:0.8em; margin-top:5px;">Delete</button>
-                        </li>`;
+                            <button onclick="deleteAppt(${a.appt_id})" class="btn btn-danger" style="padding:5px 10px; font-size:0.8em;">&times;</button>
+                        </div>`;
                     });
-                    html += '</ul>';
-                    container.innerHTML = html;
+                    list.innerHTML = html;
+                } else {
+                    list.innerHTML = '<p>No appointments.</p>';
                 }
-            } catch (e) { container.innerHTML = '<p>Error loading appointments</p>'; }
+            } catch (e) { }
         }
 
-        async function deleteAppointment(id) {
-            if (!confirm('Delete this appointment?')) return;
+        async function deleteAppt(id) {
+            if (!confirm('Cancel appointment?')) return;
             try {
                 const res = await fetch(`/delete_appointment/${id}`, { method: 'DELETE' });
                 const data = await res.json();
-                if (data.success) loadAppointments();
+                if (data.success) loadAppts();
                 else alert(data.message);
-            } catch (e) { alert('Error deleting appointment'); }
+            } catch (e) { alert('Error'); }
         }
 
-        // --- Patient Management ---
-        async function addOrUpdatePatient() {
-            const id = document.getElementById('patient_id').value;
+        // --- Chat System ---
+        let currentChatId = null;
+
+        async function loadThreads() {
+            try {
+                const res = await fetch('/admin/get_chat_threads');
+                const data = await res.json();
+                if (data.success) {
+                    const container = document.getElementById('chat-threads');
+                    if (data.threads.length === 0) {
+                        container.innerHTML = '<div style="padding:20px; text-align:center; color:#999;">No messages yet</div>';
+                        return;
+                    }
+
+                    let html = '';
+                    data.threads.forEach(t => {
+                        const activeClass = (currentChatId == t.patient_id) ? 'active' : '';
+                        const unreadClass = t.unread ? 'unread' : '';
+                        html += `
+                        <div class="chat-thread ${activeClass} ${unreadClass}" onclick="openChat('${t.patient_id}', '${t.patient_name}')">
+                            <div class="thread-header">
+                                <span class="thread-name">${t.patient_name}</span>
+                                <span class="thread-time">${t.timestamp.split(' ')[1] || ''}</span>
+                            </div>
+                            <div class="thread-preview">${t.last_message}</div>
+                        </div>`;
+                    });
+                    container.innerHTML = html;
+
+                    // If chat is open, reload messages too (to see incoming)
+                    if (currentChatId) loadMessages(currentChatId);
+                }
+            } catch (e) { }
+        }
+
+        function openChat(pid, name) {
+            currentChatId = pid;
+            document.getElementById('current-chat-id').value = pid;
+            document.getElementById('chat-with-name').innerText = name;
+
+            document.getElementById('no-chat-selected').style.display = 'none';
+            document.getElementById('chat-window').style.display = 'flex';
+
+            loadMessages(pid);
+            loadThreads(); // Refresh list to update active state
+        }
+
+        async function loadMessages(pid) {
+            try {
+                const res = await fetch(`/admin/get_messages/${pid}`);
+                const data = await res.json();
+                if (data.success) {
+                    const box = document.getElementById('chat-messages');
+                    // Only update if content changed or just simple clear/redraw
+                    // For simplicity, redraw. To prevent scroll jump, we could check length.
+                    const wasAtBottom = box.scrollHeight - box.scrollTop === box.clientHeight;
+
+                    box.innerHTML = '';
+                    data.messages.forEach(m => {
+                        const div = document.createElement('div');
+                        div.className = `msg ${m.sender}`;
+                        div.innerText = m.content;
+                        box.appendChild(div);
+                    });
+
+                    if (wasAtBottom || box.scrollTop === 0) box.scrollTop = box.scrollHeight;
+                }
+            } catch (e) { }
+        }
+
+        async function sendChatMessage() {
+            const pid = document.getElementById('current-chat-id').value;
+            const input = document.getElementById('chat-input');
+            const content = input.value;
+            if (!content || !pid) return;
+
+            try {
+                const res = await fetch('/admin/send_message', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ patient_id: pid, content: content })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    input.value = '';
+                    loadMessages(pid);
+                    loadThreads(); // Update preview
+                }
+            } catch (e) { }
+        }
+
+        // --- Patient Actions ---
+        async function searchPatient() {
+            const q = document.getElementById('search_query').value;
+            if (!q) return;
+            try {
+                const res = await fetch(`/search_patient?query=${encodeURIComponent(q)}`);
+                const data = await res.json();
+                const div = document.getElementById('patient_info');
+                if (data.success && data.patients.length > 0) {
+                    let html = '';
+                    for (const p of data.patients) {
+                        html += `
+                        <div style="background:#fff; border:1px solid #ddd; padding:15px; margin-top:10px; border-radius:5px;">
+                            <h4>${p.name} (ID: ${p.id})</h4>
+                            <p>Phone: ${p.phone}</p>
+                            <div style="display:flex; gap:5px; margin-top:10px;">
+                                <button onclick="openAddVisit(${p.id}, '${p.name}')" class="btn btn-secondary" style="font-size:0.8em;">Visit</button>
+                                <button onclick="openBookAppt(${p.id}, '${p.name}')" class="btn btn-secondary" style="font-size:0.8em;">Book</button>
+                                <button onclick="openChat('${p.id}', '${p.name}')" class="btn btn-primary" style="font-size:0.8em;">Chat</button>
+                                <button onclick="deletePatient(${p.id})" class="btn btn-danger" style="font-size:0.8em;">Del</button>
+                            </div>
+                        </div>`;
+                    }
+                    div.innerHTML = html;
+                } else {
+                    div.innerHTML = '<p>No patients found.</p>';
+                }
+            } catch (e) { alert('Error'); }
+        }
+
+        async function addPatient() {
             const data = {
-                patient_id: id,
-                name: document.getElementById('name').value,
-                age: document.getElementById('age').value,
-                phone: document.getElementById('phone').value,
-                address: document.getElementById('address').value,
-                problems: document.getElementById('problems').value
+                name: document.getElementById('new_name').value,
+                age: document.getElementById('new_age').value,
+                phone: document.getElementById('new_phone').value,
+                problems: document.getElementById('new_problems').value
             };
-
-            if (!id && (!data.name || !data.age || !data.problems)) {
-                showMessage('Name, Age, and Problems required for new patient', false);
-                return;
-            }
-
+            if (!data.name || !data.age) { alert('Name and Age required'); return; }
             try {
                 const res = await fetch('/add_patient', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
-                const result = await res.json();
-                if (result.success) {
-                    showMessage(result.message, true);
-                    clearInputs();
-                    loadDashboardStats();
-                } else {
-                    showMessage(result.message, false);
-                }
-            } catch (e) { showMessage('Error saving patient', false); }
-        }
-
-        async function searchPatient() {
-            const query = document.getElementById('search_query').value;
-            const container = document.getElementById('patient_info');
-            if (!query) return;
-
-            try {
-                const res = await fetch(`/search_patient?query=${encodeURIComponent(query)}`);
-                const data = await res.json();
-                if (data.success) {
-                    if (data.patients.length === 0) {
-                        container.innerHTML = '<p>No patients found.</p>';
-                    } else {
-                        let html = '';
-                        for (const p of data.patients) {
-                            html += await generatePatientCard(p);
-                        }
-                        container.innerHTML = html;
-                    }
-                } else {
-                    container.innerHTML = `<p class="error">${data.message}</p>`;
-                }
-            } catch (e) { container.innerHTML = '<p>Error searching.</p>'; }
-        }
-
-        async function generatePatientCard(p) {
-            // Fetch visits
-            let visitsHtml = '';
-            try {
-                const vRes = await fetch(`/get_visits/${p.id}`);
-                const vData = await vRes.json();
-                if (vData.success && vData.visits.length > 0) {
-                    visitsHtml = '<div style="margin-top:10px;"><strong>History:</strong>';
-                    vData.visits.forEach(v => {
-                        visitsHtml += `
-                        <div class="visit-card">
-                            <div style="display:flex; justify-content:space-between;">
-                                <span>${v.date}</span>
-                                <span>${v.doctor_name}</span>
-                            </div>
-                            <div>${v.diagnosis}</div>
-                        </div>`;
-                    });
-                    visitsHtml += '</div>';
-                }
-            } catch (e) { }
-
-            return `
-            <div class="patient-card">
-                <div class="patient-header">
-                    <h3>${p.name} (ID: ${p.id})</h3>
-                    <span>Age: ${p.age}</span>
-                </div>
-                <div>Phone: ${p.phone}</div>
-                <div>Address: ${p.address}</div>
-                <div>Problems: ${p.problems}</div>
-                ${visitsHtml}
-                <div class="patient-actions">
-                    <button onclick="openAddVisitModal(${p.id}, '${p.name}')" class="btn btn-secondary">Add Visit</button>
-                    <button onclick="openBookApptModal(${p.id}, '${p.name}')" class="btn btn-secondary">Book Appt</button>
-                    <button onclick="openChatModal(${p.id}, '${p.name}')" class="btn btn-primary">Chat</button>
-                    <button onclick="deletePatient(${p.id})" class="btn btn-danger">Delete</button>
-                </div>
-            </div>`;
+                const r = await res.json();
+                if (r.success) {
+                    alert('Added');
+                    loadStats();
+                    document.getElementById('new_name').value = '';
+                    document.getElementById('new_age').value = '';
+                    document.getElementById('new_phone').value = '';
+                    document.getElementById('new_problems').value = '';
+                } else alert(r.message);
+            } catch (e) { alert('Error'); }
         }
 
         async function deletePatient(id) {
             if (!confirm('Delete patient?')) return;
             try {
                 const res = await fetch(`/delete_patient/${id}`, { method: 'DELETE' });
-                const data = await res.json();
-                if (data.success) {
+                if ((await res.json()).success) {
                     alert('Deleted');
-                    searchPatient(); // Refresh search
-                    loadDashboardStats();
-                } else alert(data.message);
-            } catch (e) { alert('Error deleting'); }
-        }
-
-        // --- Chat ---
-        let chatInterval;
-        function openChatModal(id, name) {
-            document.getElementById('chat_patient_id').value = id;
-            document.getElementById('chat_patient_name').innerText = name;
-            document.getElementById('chatModal').style.display = 'flex';
-            loadChat();
-            if (chatInterval) clearInterval(chatInterval);
-            chatInterval = setInterval(loadChat, 5000);
-        }
-
-        function closeChatModal() {
-            document.getElementById('chatModal').style.display = 'none';
-            if (chatInterval) clearInterval(chatInterval);
-        }
-
-        async function loadChat() {
-            const id = document.getElementById('chat_patient_id').value;
-            if (!id) return;
-            const box = document.getElementById('admin-chat-box');
-            try {
-                const res = await fetch(`/admin/get_messages/${id}`);
-                const data = await res.json();
-                if (data.success) {
-                    box.innerHTML = '';
-                    data.messages.forEach(m => {
-                        const div = document.createElement('div');
-                        div.className = `chat-msg ${m.sender}`;
-                        div.innerText = m.content;
-                        box.appendChild(div);
-                    });
-                    box.scrollTop = box.scrollHeight;
+                    searchPatient();
+                    loadStats();
                 }
             } catch (e) { }
         }
 
-        async function sendAdminMessage() {
-            const id = document.getElementById('chat_patient_id').value;
-            const content = document.getElementById('admin-chat-msg').value;
-            if (!content) return;
-            try {
-                const res = await fetch('/admin/send_message', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ patient_id: id, content: content })
-                });
-                const data = await res.json();
-                if (data.success) {
-                    document.getElementById('admin-chat-msg').value = '';
-                    loadChat();
-                }
-            } catch (e) { }
-        }
-
-        // --- Modals for Visit/Appt ---
-        function openAddVisitModal(id, name) {
-            document.getElementById('visit_patient_id').value = id;
-            document.getElementById('visit_patient_name').innerText = name;
+        // --- Modals ---
+        function openAddVisit(id, name) {
+            document.getElementById('visit_pid').value = id;
             document.getElementById('addVisitModal').style.display = 'flex';
         }
-
         async function submitVisit() {
             const data = {
-                patient_id: document.getElementById('visit_patient_id').value,
-                diagnosis: document.getElementById('visit_diagnosis').value,
-                prescription: document.getElementById('visit_prescription').value,
+                patient_id: document.getElementById('visit_pid').value,
+                diagnosis: document.getElementById('visit_diag').value,
+                prescription: document.getElementById('visit_rx').value,
                 notes: document.getElementById('visit_notes').value
             };
+            if (!data.diagnosis) { alert('Diagnosis required'); return; }
             try {
                 const res = await fetch('/add_visit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
-                const r = await res.json();
-                if (r.success) {
-                    alert('Visit added');
-                    closeModal('addVisitModal');
-                    searchPatient();
-                } else alert(r.message);
-            } catch (e) { alert('Error'); }
+                if ((await res.json()).success) {
+                    alert('Saved');
+                    document.getElementById('addVisitModal').style.display = 'none';
+                }
+            } catch (e) { }
         }
 
-        function openBookApptModal(id, name) {
-            document.getElementById('appt_patient_id').value = id;
-            document.getElementById('appt_patient_name').value = name;
-            document.getElementById('appt_patient_display').innerText = name;
+        function openBookAppt(id, name) {
+            document.getElementById('appt_pid').value = id;
+            document.getElementById('appt_pname').value = name;
             document.getElementById('bookApptModal').style.display = 'flex';
         }
-
-        async function submitAppointment() {
+        async function submitAppt() {
             const data = {
-                patient_id: document.getElementById('appt_patient_id').value,
-                patient_name: document.getElementById('appt_patient_name').value,
+                patient_id: document.getElementById('appt_pid').value,
+                patient_name: document.getElementById('appt_pname').value,
                 date: document.getElementById('appt_date').value,
                 time: document.getElementById('appt_time').value,
-                doctor: document.getElementById('appt_doctor').value,
-                issue: document.getElementById('appt_issue').value,
-                notes: document.getElementById('appt_notes').value
+                doctor: document.getElementById('appt_doc').value,
+                issue: document.getElementById('appt_issue').value
             };
+            if (!data.date || !data.time) { alert('Date/Time required'); return; }
             try {
                 const res = await fetch('/book_appointment', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
-                const r = await res.json();
-                if (r.success) {
+                if ((await res.json()).success) {
                     alert('Booked');
-                    closeModal('bookApptModal');
-                    loadAppointments();
-                } else alert(r.message);
-            } catch (e) { alert('Error'); }
+                    document.getElementById('bookApptModal').style.display = 'none';
+                    loadAppts();
+                }
+            } catch (e) { }
         }
 
-        // --- View All ---
         function openViewAllModal() {
             document.getElementById('viewAllModal').style.display = 'flex';
-            loadAllPatients();
-        }
-
-        async function loadAllPatients() {
-            const container = document.getElementById('all-patients-container');
-            container.innerHTML = 'Loading...';
-            try {
-                const res = await fetch('/get_all_patients');
-                const data = await res.json();
-                if (data.success) {
-                    let html = '<table style="width:100%; border-collapse:collapse;"><thead><tr><th>ID</th><th>Name</th><th>Phone</th></tr></thead><tbody>';
-                    data.patients.forEach(p => {
-                        html += `<tr>
-                            <td style="border:1px solid #ddd; padding:8px;">${p.id}</td>
-                            <td style="border:1px solid #ddd; padding:8px;">${p.name}</td>
-                            <td style="border:1px solid #ddd; padding:8px;">${p.phone}</td>
-                        </tr>`;
-                    });
-                    html += '</tbody></table>';
-                    container.innerHTML = html;
+            // Load all patients logic here (simplified)
+            fetch('/get_all_patients').then(r => r.json()).then(d => {
+                if (d.success) {
+                    let html = '<table style="width:100%"><tr><th>ID</th><th>Name</th><th>Phone</th></tr>';
+                    d.patients.forEach(p => html += `<tr><td>${p.id}</td><td>${p.name}</td><td>${p.phone}</td></tr>`);
+                    html += '</table>';
+                    document.getElementById('all-patients-container').innerHTML = html;
                 }
-            } catch (e) { container.innerHTML = 'Error'; }
-        }
-
-        // --- Init ---
-        window.onload = function () {
-            loadDashboardStats();
-            loadAppointments();
-        }
-
-        window.onclick = function (event) {
-            if (event.target.classList.contains('modal')) {
-                event.target.style.display = 'none';
-            }
+            });
         }
     </script>
 </body>
