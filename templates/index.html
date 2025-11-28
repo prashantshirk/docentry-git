@@ -425,7 +425,7 @@
         window.onload = function () {
             loadStats();
             loadAppts();
-            setInterval(loadThreads, 5000); // Poll for messages
+            setInterval(loadThreads, 30000); // Poll for messages
         };
 
         // --- Stats ---
@@ -566,12 +566,12 @@
             if (!q) return;
             try {
                 const res = await fetch(`/search_patient?query=${encodeURIComponent(q)}`);
+                if (!res.ok) throw new Error(`Server returned ${res.status}`);
                 const data = await res.json();
                 const div = document.getElementById('patient_info');
                 if (data.success && data.patients.length > 0) {
                     let html = '';
                     for (const p of data.patients) {
-                        // Store patient data in a data attribute to easily pass to openPatientInfo
                         const pData = JSON.stringify(p).replace(/"/g, '&quot;');
                         html += `
                         <div style="background:#fff; border:1px solid #ddd; padding:15px; margin-top:10px; border-radius:5px;">
@@ -589,7 +589,10 @@
                 } else {
                     div.innerHTML = '<p>No patients found.</p>';
                 }
-            } catch (e) { alert('Error'); }
+            } catch (e) {
+                console.error(e);
+                alert('Search Error: ' + e.message);
+            }
         }
 
         function openPatientInfo(p) {

@@ -694,6 +694,125 @@ def patient_send_message():
         print(f"Error sending message: {e}")
         return jsonify({'success': False, 'message': 'Error sending message'}), 500
 
+# --- Patient Auth Routes ---
+
+@app.route('/patient/login', methods=['GET', 'POST'])
+def patient_login_page():
+    if request.method == 'GET':
+        return render_template('patient_login.html')
+    
+    data = request.get_json()
+    patient_id = data.get('patient_id')
+    password = data.get('password')
+    
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+
+    try:
+        # Find patient by ID (Column 1)
+        try:
+            cell = patients_sheet.find(str(patient_id), in_column=1)
+            row = patients_sheet.row_values(cell.row)
+            
+            # Check if password hash exists (Column 8 - index 7)
+            if len(row) > 7 and row[7]:
+                stored_hash = row[7]
+                if check_password_hash(stored_hash, password):
+                    session['patient_id'] = patient_id
+                    session['patient_name'] = row[1]
+                    return jsonify({'success': True})
+                else:
+                    return jsonify({'success': False, 'message': 'Invalid credentials'}), 401
+            else:
+                return jsonify({'success': False, 'message': 'Account not activated. Please sign up first.'}), 401
+                
+        except gspread.exceptions.CellNotFound:
+            return jsonify({'success': False, 'message': 'Patient ID not found'}), 404
+            
+    except Exception as e:
+        print(f"Patient login error: {e}")
+        return jsonify({'success': False, 'message': 'Login failed'}), 500
+
+@app.route('/patient/signup', methods=['GET', 'POST'])
+def patient_signup_page():
+    if request.method == 'GET':
+        return render_template('patient_signup.html')
+        
+    data = request.get_json()
+    patient_id = data.get('patient_id')
+    password = data.get('password')
+    
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        # Find patient
+        try:
+            cell = patients_sheet.find(str(patient_id), in_column=1)
+            row = patients_sheet.row_values(cell.row)
+            
+            # Check if already registered
+            if len(row) > 7 and row[7]:
+                return jsonify({'success': False, 'message': 'Account already exists. Please login.'}), 400
+                
+            # Create password hash
+            hashed_pw = generate_password_hash(password)
+            
+            # Update patient row with password hash (Column 8)
+            patients_sheet.update_cell(cell.row, 8, hashed_pw)
+            
+            return jsonify({'success': True, 'message': 'Account created successfully'})
+            
+        except gspread.exceptions.CellNotFound:
+            return jsonify({'success': False, 'message': 'Patient ID not found. Please contact admin.'}), 404
+            
+    except Exception as e:
+        print(f"Patient signup error: {e}")
+        return jsonify({'success': False, 'message': 'Signup failed'}), 500
+
+@app.route('/patient/dashboard')
+@patient_login_required
+def patient_dashboard():
+    return render_template('patient_dashboard.html')
+
+@app.route('/search_patient')
+@login_required
+def search_patient():
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    query = request.args.get('query', '').lower()
+    if not query:
+        return jsonify({'success': False, 'results': []})
+        
+    try:
+        all_values = patients_sheet.get_all_values()
+        results = []
+        
+        if len(all_values) > 1:
+            for row in all_values[1:]:
+                if not row: continue
+                # Search in ID (0) and Name (1)
+                p_id = str(row[0]).lower()
+                p_name = str(row[1]).lower() if len(row) > 1 else ''
+                
+                if query in p_id or query in p_name:
+                    results.append({
+                        'id': row[0],
+                        'name': row[1] if len(row) > 1 else '',
+                        'age': row[2] if len(row) > 2 else '',
+                        'phone': row[3] if len(row) > 3 else '',
+                        'address': row[4] if len(row) > 4 else '',
+                        'problems': row[5] if len(row) > 5 else '',
+                        'last_visit': row[6] if len(row) > 6 else ''
+                    })
+                    
+        return jsonify({'success': True, 'results': results})
+        
+    except Exception as e:
+        print(f"Search error: {e}")
+        return jsonify({'success': False, 'message': 'Search failed'}), 500
+
 # --- Admin Chat Routes ---
 
 @app.route('/admin/get_chat_threads')
