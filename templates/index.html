@@ -479,51 +479,6 @@
             } else {
             showMessage(result.message, false);
             }
-            } catch (error) {
-            showMessage('An error occurred. Please try again.', false);
-            }
-            }
-
-            async function searchPatient() {
-            const query = document.getElementById('search_query').value;
-            if (!query) {
-            showPatientInfo('<p class="error-message">Please enter a patient ID or Name</p>');
-            return;
-            }
-
-            try {
-            const response = await fetch(`/search_patient?query=${encodeURIComponent(query)}`);
-            const result = await response.json();
-
-            if (result.success) {
-            if (result.patients.length === 0) {
-            showPatientInfo('<p>No patients found matching your query.</p>');
-            } else {
-            let html = '';
-            for (const patient of result.patients) {
-            html += await generatePatientCard(patient);
-            }
-            showPatientInfo(html);
-            }
-            } else {
-            showPatientInfo(`<p class="error-message">${result.message}</p>`);
-            }
-            if (result.success) {
-            alert('Patient deleted successfully');
-            loadAllPatients();
-            loadDashboardStats();
-            document.getElementById('patient_info').style.display = 'none';
-            } else {
-            alert(result.message);
-            }
-            } catch (error) {
-            alert('Error deleting patient');
-            }
-            }
-
-            async function downloadCSV() {
-            window.location.href = '/download_csv';
-            }
 
             // --- Chat Management ---
             let chatInterval = null;
