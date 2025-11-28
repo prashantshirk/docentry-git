@@ -1,13 +1,1 @@
-  {
-    "type": "service_account",
-    "project_id": "patient-app-backend",
-    "private_key_id": "b56334f48a1b7aed7015f96f6abc0b7a80c1fe81",
-    "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDDEdNyBwqq/Geq\nxXyNEST0ruvhnh7QtSOXEZc+dNRUPnouCuNlmtb2XMDRmI5GBewQASqHaT6JeR8a\nedOSBojOP0xIbPkTDb29FcFB/OOc+uXFc4rTPLIHWxC9fqjJ3Fbf92nkM0DvCUB5\nHZqTVhy3zUV0Qe9CapWyRm2Veh9TbL9KZtx9Y/3QwPXd2yFtjTLdnM5MYUGWF5S2\ni8Suc8ky89kqRlWIERSVoLXTbEIt9rF3be2cCPdZAhLIxDJ1F9El6mLyCaNByS/Y\noI0JIfHLfUVbfH/+AqfoLOclI8uREGLqnKUHPhGjsFmIPp5V2K0HNpGjNf4fr5EJ\nF/VA2cnbAgMBAAECggEAECHtRsTmUPXG7QygHFqKn+HHiEU3bzNL2jaON5AZ702r\ndRtZaxG/LWjGWY8wVQIwX7J4/fHqRhxKQjpJEQ6RSd1aRbMddkHwqy6daQOtH1Jw\npj/D/2xJnOofHEzZULh0RtmDXGgQurQdLOcR3ZWFkn3bfJ3nV6rQ7ol8jpwm8xMq\nUdCD0qqLXBPW7H7gDjAdOxNQ4WuM1AOAUZxxGlBsl9SeuEMEJKxzmgElbQNMGM3U\nUSTCcADoCoorOcee0wdV+E8HqFcc+YvuUrFKqswsubPEpO6ZyiaJ7F9NlLIP8HBY\njb2nUw7Ct4ZZbdetFjtOl5TLWBedt8qZ0ktPF/z0IQKBgQDn7pIONK/8ihZ424dI\nOFf2QIXFrAa+y93GzCoAov1OMxxS+hztxQOikBxJARzTI+K9dTTsDMaf8PNKQohK\nNnQM6ne6iC05JGE9NDYGtM3vWBGNJw6HaPMsnpnmUwRGMxCrnfwR6UGX9hKxdwWy\n0NrcjEFo3Rd8emL4wppe7zWpVQKBgQDXT/vWQfqRrv47PuOZHELd/38i2lWudA7m\nzUAycEd9EMnM/sTgH/pZuPch5z9SgZRfXo79LZ0GkhWwuLuYZCJ9xzVyOGtfUJAy\nMA2yKCxbWSLe5wEE08UKK3n44sQMhdmBWxISO70ZmAcIylJJhDeWiAXV+xGS3cYw\ngrSwbKfmbwKBgQDNn5Z/37hTBj4MIl0a61EY8nVnHi/Qwj+6O1HVxKscxHWNH0+8\ngZnKa0eYddMPYlZor9welukV7fJUWQ4p9YMH3GwPxSGK8rT/JSXs5ilZ1FOjOAhK\nhwJpAafiKqG0dxuFe4h6fLl5t2E1UxeLRF11gSeQh8uFwZ+zehyQpDWIDQKBgG+g\nZwcQ09Bdsi6TDzpc/YnMoWQ3X75/Kw6bkNHVhiqf3o+p8fXkfk2v6GgqVJj41yyO\ngIFf+Y3jhN1HGPMLzxn4gowCFiCnSurKIP+hdkWxs7Nufge7pub73VOcdVmstzQq\nO/c6A3LWb6cuBXVZ19vyD1x9uwGyesLBsN3apz1/AoGBAMcx/2hWM546LuLXLBek\nKNmnM8okZzjQdD3NMjLN63HDpu4+7nzVsy7FqKoUQi/Ld0Pwq9/pZ9Q3xQblt+sJ\nac5mXRvCx67BH9dDzJ1NwuskXC+liN3hDXgswq6XwZoYskimtvx8rwMYi54CfRys\neUrRzr8+mLEs4e8mN+bB8QKp\n-----END PRIVATE KEY-----\n",
-    "client_email": "sheet-manager@patient-app-backend.iam.gserviceaccount.com",
-    "client_id": "106067183187585844053",
-    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-    "token_uri": "https://oauth2.googleapis.com/token",
-    "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-    "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/sheet-manager%40patient-app-backend.iam.gserviceaccount.com",
-    "universe_domain": "googleapis.com"
-  }
+  
