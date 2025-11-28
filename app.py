@@ -85,8 +85,8 @@ try:
     # 3. Visits Sheet (for Medical History)
     visits_sheet = get_or_create_worksheet(spreadsheet, "Visits", ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"])
 
-    # 4. Appointments Sheet
-    appointments_sheet = get_or_create_worksheet(spreadsheet, "Appointments", ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes"])
+    # 4. Appointments Sheet (v2 to fix header issues)
+    appointments_sheet = get_or_create_worksheet(spreadsheet, "Appointments_v2", ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes", "doctor", "issue"])
 
     # 5. Messages Sheet (for Chat)
     messages_sheet = get_or_create_worksheet(spreadsheet, "Messages", ["msg_id", "patient_id", "sender", "content", "timestamp"])
@@ -163,7 +163,7 @@ def setup_database():
         "Patients": ["id", "name", "age", "phone", "address", "problems", "last_visit", "password_hash"],
         "Users": ["username", "password_hash", "role"],
         "Visits": ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"],
-        "Appointments": ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes", "doctor", "issue"],
+        "Appointments_v2": ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes", "doctor", "issue"],
         "Messages": ["msg_id", "patient_id", "sender", "content", "timestamp"]
     }
     
@@ -470,12 +470,19 @@ def book_appointment():
         if not all(k in data for k in ['patient_id', 'date', 'time']):
              return jsonify({'success': False, 'message': 'Missing required fields'}), 400
              
-        # Generate ID
-        all_appts = appointments_sheet.get_all_records()
-        next_id = len(all_appts) + 1
+        # Generate ID using get_all_values to avoid header errors
+        all_values = appointments_sheet.get_all_values()
+        next_id = len(all_values) # Header is row 1, so len is next ID if 1-based and header excluded from count? No, len includes header. ID 1 is row 2.
+        # If empty sheet (just header), len is 1. Next ID should be 1.
+        # If 1 appt, len is 2. Next ID should be 2.
+        # So next_id = len(all_values) is correct if we start IDs at 1.
+        
+        # Wait, if sheet has 1 row (header), len is 1. ID should be 1. 
+        # If sheet has 2 rows (header + 1 appt), len is 2. ID should be 2.
+        # Correct.
         
         new_appt = [
-            next_id,
+            len(all_values), # appt_id
             data['patient_id'],
             data.get('patient_name', 'Unknown'),
             data['date'],
@@ -499,26 +506,37 @@ def delete_appointment(appt_id):
         return jsonify({'success': False, 'message': 'Database error'}), 500
     
     try:
+        # Use get_all_values for robustness
+        all_values = appointments_sheet.get_all_values()
+        
         # Permission Check
         if 'patient_id' in session:
-            # If patient is logged in, verify ownership
-            all_appts = appointments_sheet.get_all_records()
-            appt = next((a for a in all_appts if str(a['appt_id']) == str(appt_id)), None)
+            # Find the appointment row
+            # Row structure: [ID, PID, Name, Date, Time, Status, Notes, Doctor, Issue]
+            # ID is index 0, PID is index 1
+            appt_row = None
+            for row in all_values[1:]: # Skip header
+                if len(row) > 0 and str(row[0]) == str(appt_id):
+                    appt_row = row
+                    break
             
-            if not appt:
+            if not appt_row:
                 return jsonify({'success': False, 'message': 'Appointment not found'}), 404
                 
-            if str(appt['patient_id']) != str(session['patient_id']):
+            # Check ownership (PID is index 1)
+            if len(appt_row) > 1 and str(appt_row[1]) != str(session['patient_id']):
                 return jsonify({'success': False, 'message': 'Unauthorized'}), 403
 
         # Proceed with deletion
-        all_appts = appointments_sheet.get_all_records()
         row_to_delete = None
         
-        for i, appt in enumerate(all_appts):
-            if str(appt['appt_id']) == str(appt_id):
-                row_to_delete = i + 2 # Header is row 1, data starts at row 2
-                break
+        for i, row in enumerate(all_values):
+            # i is 0-based index of the list.
+            # Sheet rows are 1-based.
+            if i > 0: # Skip header row (index 0)
+                if len(row) > 0 and str(row[0]) == str(appt_id):
+                    row_to_delete = i + 1 # Convert to 1-based sheet row
+                    break
         
         if row_to_delete:
             appointments_sheet.delete_rows(row_to_delete)
@@ -568,7 +586,75 @@ def get_appointments():
          return jsonify({'success': False, 'message': 'Error retrieving appointments'}), 500
 
 # --- Visit Routes ---
-# ... (add_visit and get_visits are fine, let's skip to patient_get_data)
+@app.route('/add_visit', methods=['POST'])
+@login_required
+def add_visit():
+    if not visits_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        data = request.get_json()
+        # Required: patient_id, date
+        if not all(k in data for k in ['patient_id', 'date']):
+             return jsonify({'success': False, 'message': 'Patient ID and Date are required'}), 400
+             
+        # Generate ID
+        all_values = visits_sheet.get_all_values()
+        next_id = len(all_values)
+        
+        new_visit = [
+            next_id,
+            data['patient_id'],
+            data['date'],
+            data.get('diagnosis', ''),
+            data.get('prescription', ''),
+            data.get('notes', ''),
+            data.get('doctor_name', '')
+        ]
+        
+        visits_sheet.append_row(new_visit)
+        
+        # Update last visit in Patients sheet
+        try:
+            cell = patients_sheet.find(str(data['patient_id']), in_column=1)
+            patients_sheet.update_cell(cell.row, 7, data['date']) # Column 7 is last_visit
+        except:
+            pass # Ignore if patient not found (shouldn't happen)
+            
+        return jsonify({'success': True, 'message': 'Visit added successfully'})
+        
+    except Exception as e:
+        print(f"Error adding visit: {e}")
+        return jsonify({'success': False, 'message': 'Error adding visit'}), 500
+
+@app.route('/get_visits/<int:patient_id>')
+@login_required
+def get_visits(patient_id):
+    if not visits_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        all_values = visits_sheet.get_all_values()
+        patient_visits = []
+        
+        # Skip header
+        if len(all_values) > 1:
+            for row in all_values[1:]:
+                # Check patient_id (Index 1)
+                if len(row) > 1 and str(row[1]) == str(patient_id):
+                    patient_visits.append({
+                        'visit_id': row[0],
+                        'date': row[2] if len(row) > 2 else '',
+                        'diagnosis': row[3] if len(row) > 3 else '',
+                        'prescription': row[4] if len(row) > 4 else '',
+                        'notes': row[5] if len(row) > 5 else '',
+                        'doctor_name': row[6] if len(row) > 6 else ''
+                    })
+                    
+        return jsonify({'success': True, 'visits': patient_visits})
+    except Exception as e:
+        print(f"Error getting visits: {e}")
+        return jsonify({'success': False, 'message': 'Error retrieving visits'}), 500
 
 @app.route('/patient/get_data')
 @patient_login_required
@@ -654,8 +740,9 @@ def patient_book_appointment():
         if not all(k in data for k in ['date', 'time']):
              return jsonify({'success': False, 'message': 'Date and Time are required'}), 400
              
-        all_appts = appointments_sheet.get_all_records()
-        next_id = len(all_appts) + 1
+        # Use get_all_values
+        all_values = appointments_sheet.get_all_values()
+        next_id = len(all_values) # See logic in book_appointment
         
         new_appt = [
             next_id,
