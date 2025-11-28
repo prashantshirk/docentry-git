@@ -82,8 +82,8 @@ try:
     # 2. Users Sheet (for Auth)
     users_sheet = get_or_create_worksheet(spreadsheet, "Users", ["username", "password_hash", "role"])
     
-    # 3. Visits Sheet (for Medical History)
-    visits_sheet = get_or_create_worksheet(spreadsheet, "Visits", ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"])
+    # 3. Visits Sheet (v2 for clean state)
+    visits_sheet = get_or_create_worksheet(spreadsheet, "Visits_v2", ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"])
 
     # 4. Appointments Sheet (v2 to fix header issues)
     appointments_sheet = get_or_create_worksheet(spreadsheet, "Appointments_v2", ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes", "doctor", "issue"])
@@ -162,7 +162,7 @@ def setup_database():
     schemas = {
         "Patients": ["id", "name", "age", "phone", "address", "problems", "last_visit", "password_hash"],
         "Users": ["username", "password_hash", "role"],
-        "Visits": ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"],
+        "Visits_v2": ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"],
         "Appointments_v2": ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes", "doctor", "issue"],
         "Messages": ["msg_id", "patient_id", "sender", "content", "timestamp"]
     }
