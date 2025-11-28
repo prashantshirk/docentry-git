@@ -496,15 +496,7 @@ def book_appointment():
 @app.route('/delete_appointment/<int:appt_id>', methods=['DELETE'])
 def delete_appointment(appt_id):
     if not appointments_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-    
-    try:
-        all_appts = appointments_sheet.get_all_records()
-        row_to_delete = None
-        
-        for i, appt in enumerate(all_appts):
-            if str(appt['appt_id']) == str(appt_id):
-                row_to_delete = i + 2
+                row_to_delete = i + 2 # Header is row 1, data starts at row 2
                 break
         
         if row_to_delete:

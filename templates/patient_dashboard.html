@@ -5,17 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Patient Dashboard</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary-color: #28a745;
-            --secondary-color: #007bff;
+            --primary-color: #007bff;
+            --secondary-color: #6c757d;
             --background-color: #f4f6f9;
             --card-background: #ffffff;
-            --text-color: #333333;
-            --border-color: #ced4da;
-            --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            --text-color: #333;
+            --shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
         }
 
         body {
@@ -24,31 +22,23 @@
             color: var(--text-color);
             margin: 0;
             padding: 20px;
-            min-height: 100vh;
         }
 
         .header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 30px;
-            background: white;
-            padding: 20px;
-            border-radius: 12px;
+            margin-bottom: 20px;
+            background: var(--card-background);
+            padding: 15px 20px;
+            border-radius: 10px;
             box-shadow: var(--shadow);
-        }
-
-        .header h1 {
-            margin: 0;
-            color: var(--primary-color);
         }
 
         .container {
             display: flex;
             flex-wrap: wrap;
             gap: 20px;
-            max-width: 1200px;
-            margin: 0 auto;
         }
 
         .section {
@@ -258,7 +248,6 @@
 
         function renderChat(msgs) {
             const box = document.getElementById('chat-box');
-            // Only update if needed or just clear/redraw
             box.innerHTML = '';
             if (!msgs || msgs.length === 0) {
                 box.innerHTML = '<div style="text-align:center; color:#999; margin-top:20px;">No messages yet.</div>';
@@ -293,6 +282,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ date, time, doctor, issue })
                 });
+                if (!response.ok) throw new Error(`Server error: ${response.status}`);
                 const result = await response.json();
                 if (result.success) {
                     alert('Booked successfully!');
@@ -300,12 +290,13 @@
                     document.getElementById('book-time').value = '';
                     document.getElementById('book-doctor').value = '';
                     document.getElementById('book-issue').value = '';
-                    loadData(); // Refresh
+                    loadData();
                 } else {
                     alert(result.message);
                 }
             } catch (e) {
-                alert('Error booking appointment');
+                console.error(e);
+                alert('Error booking appointment: ' + e.message);
             }
         }
 
@@ -313,6 +304,7 @@
             if (!confirm('Are you sure you want to cancel this appointment?')) return;
             try {
                 const response = await fetch(`/delete_appointment/${id}`, { method: 'DELETE' });
+                if (!response.ok) throw new Error(`Server error: ${response.status}`);
                 const result = await response.json();
                 if (result.success) {
                     loadData();
@@ -320,7 +312,8 @@
                     alert(result.message);
                 }
             } catch (e) {
-                alert('Error cancelling appointment');
+                console.error(e);
+                alert('Error cancelling appointment: ' + e.message);
             }
         }
 
@@ -335,13 +328,15 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ content })
                 });
+                if (!response.ok) throw new Error(`Server error: ${response.status}`);
                 const result = await response.json();
                 if (result.success) {
                     input.value = '';
-                    loadData(); // Refresh chat
+                    loadData();
                 }
             } catch (e) {
-                alert('Error sending message');
+                console.error(e);
+                alert('Error sending message: ' + e.message);
             }
         }
 
