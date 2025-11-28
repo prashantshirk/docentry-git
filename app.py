@@ -418,7 +418,8 @@ def dashboard_stats():
         # Skip header
         patient_rows = all_values[1:] if all_values and len(all_values) > 1 else []
         
-        all_visits = visits_sheet.get_all_records() if visits_sheet else []
+        # Use get_all_values for visits too to avoid header errors
+        visit_rows = visits_sheet.get_all_values() if visits_sheet else []
         
         total_patients = len(patient_rows)
         
@@ -432,10 +433,11 @@ def dashboard_stats():
         from collections import Counter
         
         visit_counts = Counter()
-        for v in all_visits:
-            # Date format in visits is YYYY-MM-DD HH:MM
-            if 'date' in v:
-                date_str = v['date'].split(' ')[0]
+        # Skip header row for visits
+        for v in visit_rows[1:]:
+            # Date is at index 2 in Visits_v2 ["visit_id", "patient_id", "date", ...]
+            if len(v) > 2 and v[2]:
+                date_str = v[2].split(' ')[0]
                 visit_counts[date_str] += 1
             
         # Get last 7 days dates
