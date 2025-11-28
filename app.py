@@ -393,8 +393,8 @@ def book_appointment():
             data['time'],
             'Scheduled', # Status
             data.get('notes', ''),
-            data.get('doctor', ''),  # Column 8
-            data.get('issue', '')     # Column 9
+            data.get('doctor', ''),
+            data.get('issue', '')
         ]
         
         appointments_sheet.append_row(new_appt)
@@ -404,6 +404,30 @@ def book_appointment():
         print(f"Error booking appointment: {e}")
         return jsonify({'success': False, 'message': 'Error booking appointment'}), 500
 
+@app.route('/delete_appointment/<int:appt_id>', methods=['DELETE'])
+def delete_appointment(appt_id):
+    if not appointments_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+    
+    try:
+        all_appts = appointments_sheet.get_all_records()
+        row_to_delete = None
+        
+        for i, appt in enumerate(all_appts):
+            if str(appt['id']) == str(appt_id):
+                row_to_delete = i + 2
+                break
+        
+        if row_to_delete:
+            appointments_sheet.delete_rows(row_to_delete)
+            return jsonify({'success': True, 'message': 'Appointment deleted'})
+        else:
+            return jsonify({'success': False, 'message': 'Appointment not found'}), 404
+            
+    except Exception as e:
+        print(f"Error deleting appointment: {e}")
+        return jsonify({'success': False, 'message': 'Error deleting appointment'}), 500
+
 @app.route('/get_appointments')
 @login_required
 def get_appointments():
@@ -411,36 +435,16 @@ def get_appointments():
         return jsonify({'success': False, 'message': 'Database error'}), 500
         
     try:
+        # Get all appointments
+        # In a real app, you might want to filter by date (e.g. >= today)
         records = appointments_sheet.get_all_records()
+        
+        # Filter for upcoming only? For now let's return all and let frontend sort/filter or just return all.
+        # Let's return all for simplicity as requested.
         return jsonify({'success': True, 'appointments': records})
     except Exception as e:
          print(f"Error getting appointments: {e}")
          return jsonify({'success': False, 'message': 'Error retrieving appointments'}), 500
-
-@app.route('/delete_appointment/<int:appt_id>', methods=['DELETE'])
-@login_required
-def delete_appointment(appt_id):
-    if not appointments_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        all_appts = appointments_sheet.get_all_values()
-        row_to_delete = -1
-        
-        for i, row in enumerate(all_appts):
-            if i == 0: continue  # Skip header
-            if row and str(row[0]) == str(appt_id):
-                row_to_delete = i + 1
-                break
-        
-        if row_to_delete == -1:
-            return jsonify({'success': False, 'message': 'Appointment not found'}), 404
-            
-        appointments_sheet.delete_rows(row_to_delete)
-        return jsonify({'success': True, 'message': 'Appointment deleted successfully'})
-    except Exception as e:
-        print(f"Error deleting appointment: {e}")
-        return jsonify({'success': False, 'message': 'Error deleting appointment'}), 500
 
 # --- Visit Routes ---
 @app.route('/add_visit', methods=['POST'])
@@ -549,38 +553,6 @@ def search_patient():
     except Exception as e:
         print(f"Error searching patients: {e}")
         return jsonify({'success': False, 'message': f'Error searching patients: {str(e)}'}), 500
-
-@app.route('/get_all_patients')
-@login_required
-def get_all_patients():
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        all_values = patients_sheet.get_all_values()
-        if not all_values or len(all_values) < 2:
-             return jsonify({'success': True, 'patients': []})
-             
-        results = []
-        for row in all_values[1:]:
-            if not row: continue
-            while len(row) < 7:
-                row.append("")
-                
-            results.append({
-                'id': row[0],
-                'name': row[1],
-                'age': row[2],
-                'phone': row[3],
-                'address': row[4],
-                'problems': row[5],
-                'last_visit': row[6]
-            })
-            
-        return jsonify({'success': True, 'patients': results})
-    except Exception as e:
-        print(f"Error getting all patients: {e}")
-        return jsonify({'success': False, 'message': 'Error retrieving patients'}), 500
 
 @app.route('/download_prescription/<int:visit_id>')
 @login_required
@@ -848,8 +820,8 @@ def patient_book_appointment():
             data['time'],
             'Scheduled',
             data.get('notes', 'Booked by Patient'),
-            data.get('doctor', ''),  # Column 8
-            data.get('issue', '')     # Column 9
+            data.get('doctor', ''),
+            data.get('issue', '')
         ]
         
         appointments_sheet.append_row(new_appt)
