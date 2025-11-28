@@ -424,8 +424,8 @@ def dashboard_stats():
         
         # --- Stats for Cards ---
         today = datetime.now().strftime('%Y-%m-%d')
-        # Last visit is column index 4 (0-based)
-        patients_today = sum(1 for row in patient_rows if len(row) > 4 and row[4] == today)
+        # Last visit is column index 6 (0-based)
+        patients_today = sum(1 for row in patient_rows if len(row) > 6 and row[6] == today)
         
         # --- Stats for Charts ---
         # Visits per day (last 7 days)
@@ -855,13 +855,13 @@ def get_patient_data():
         p_row = patients_sheet.row_values(cell.row)
         
         profile = {
-            'id': p_row[0],
-            'name': p_row[1],
-            'age': p_row[2],
-            'phone': p_row[3],
-            'address': p_row[4],
-            'problems': p_row[5],
-            'last_visit': p_row[6]
+            'id': p_row[0] if len(p_row) > 0 else '',
+            'name': p_row[1] if len(p_row) > 1 else '',
+            'age': p_row[2] if len(p_row) > 2 else '',
+            'phone': p_row[3] if len(p_row) > 3 else '',
+            'address': p_row[4] if len(p_row) > 4 else '',
+            'problems': p_row[5] if len(p_row) > 5 else '',
+            'last_visit': p_row[6] if len(p_row) > 6 else ''
         }
         
         # 2. Appointments

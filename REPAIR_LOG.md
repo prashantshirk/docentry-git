@@ -32,6 +32,8 @@
 -   **Changes:**
     -   Added `/health` route for database connection diagnostics.
     -   Added `/setup_db` route to auto-repair missing sheets/headers.
+    -   **FIXED:** `dashboard_stats` was checking the wrong column for "Added Today" (Address instead of Date). Corrected to index 6.
+    -   **FIXED:** `get_patient_data` now includes safety checks to prevent crashes if patient data rows are incomplete.
     -   Verified `book_appointment` routes accept new fields.
     -   Verified `delete_appointment` route exists.
 
