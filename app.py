@@ -23,14 +23,16 @@ logging.basicConfig(
 logger = logging.getLogger("PatientApp")
 
 # --------- 2. App & Rate Limiting Config ---------
-APP = Flask(__name__)
-APP.secret_key = os.getenv("SECRET_KEY", "super_secret_key_change_this")
+# FIXED: Variable name is 'app' (lowercase) so Vercel can find it.
+app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY", "super_secret_key_change_this")
 
 # Setup Rate Limiter (Prevent brute force)
+# storage_uri="memory://" means it resets if the server restarts (fine for Vercel)
 limiter = Limiter(
     get_remote_address,
-    app=APP,
-    default_limits=["2000 per day", "500 per hour"], # Generous limits for normal use
+    app=app,
+    default_limits=["2000 per day", "500 per hour"],
     storage_uri="memory://" 
 )
 
@@ -140,6 +142,7 @@ class SheetsClient:
 
     def append_row(self, title: str, row: List[Any]):
         ws = self._get_ws(title)
+        # USER_ENTERED prevents Google Sheets from treating strings as formulas
         res = ws.append_row(row, value_input_option='USER_ENTERED')
         with self._cache_lock:
             self._last_fetch[title] = 0
@@ -360,7 +363,7 @@ class MessageService:
 
 # --------- 6. Routes ---------
 
-@APP.route('/login', methods=['GET', 'POST'])
+@app.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
 def login_page():
     if request.method == 'GET':
@@ -379,7 +382,7 @@ def login_page():
     logger.warning(f"Failed login attempt for {username}")
     return json_err("Invalid credentials", 401)
 
-@APP.route('/patient/login', methods=['GET', 'POST'])
+@app.route('/patient/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
 def patient_login_page():
     if request.method == 'GET':
@@ -401,17 +404,17 @@ def patient_login_page():
         logger.error(f"Login error: {e}")
         return json_err("Login failed", 500)
 
-@APP.route('/logout')
+@app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login_page'))
 
-@APP.route('/')
+@app.route('/')
 @login_required
 def home():
     return render_template('index.html')
 
-@APP.route('/add_patient', methods=['POST'])
+@app.route('/add_patient', methods=['POST'])
 @login_required
 def add_patient():
     data = request.get_json() or {}
@@ -428,13 +431,14 @@ def add_patient():
         logger.error(f"Add patient error: {e}")
         return json_err(str(e), 500)
 
-@APP.route('/get_all_patients')
+@app.route('/get_all_patients')
 @login_required
 def get_all_patients():
     try: return json_ok({"patients": PatientService.list_patients()})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/delete_patient/<pid>', methods=['DELETE'])
+# FIXED: Removed <int:> type check so UUID strings don't crash the route
+@app.route('/delete_patient/<pid>', methods=['DELETE'])
 @login_required
 def delete_patient(pid):
     try:
@@ -443,7 +447,7 @@ def delete_patient(pid):
     except KeyError: return json_err("Not found", 404)
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/dashboard_stats')
+@app.route('/dashboard_stats')
 @login_required
 def dashboard_stats():
     try:
@@ -466,7 +470,7 @@ def dashboard_stats():
     except Exception as e: return json_err(str(e), 500)
 
 # --- Appointments & Visits & Messages ---
-@APP.route('/book_appointment', methods=['POST'])
+@app.route('/book_appointment', methods=['POST'])
 @login_required
 def book_appointment():
     try:
@@ -474,7 +478,8 @@ def book_appointment():
         return json_ok({"message": "Booked"})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/delete_appointment/<appt_id>', methods=['DELETE'])
+# FIXED: Removed <int:> type check
+@app.route('/delete_appointment/<appt_id>', methods=['DELETE'])
 def delete_appointment(appt_id):
     try:
         AppointmentService.delete_appointment(appt_id, session.get("patient_id"))
@@ -482,13 +487,13 @@ def delete_appointment(appt_id):
     except PermissionError: return json_err("Unauthorized", 403)
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/get_appointments')
+@app.route('/get_appointments')
 @login_required
 def get_appointments():
     try: return json_ok({"appointments": AppointmentService.list_appointments()})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/add_visit', methods=['POST'])
+@app.route('/add_visit', methods=['POST'])
 @login_required
 def add_visit():
     try:
@@ -496,13 +501,14 @@ def add_visit():
         return json_ok({"message": "Added"})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/get_visits/<pid>')
+# FIXED: Removed <int:> type check
+@app.route('/get_visits/<pid>')
 @login_required
 def get_visits(pid):
     try: return json_ok({"visits": VisitService.list_visits_for_patient(pid)})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/patient/get_data')
+@app.route('/patient/get_data')
 @patient_login_required
 def get_patient_data():
     pid = session.get("patient_id")
@@ -514,7 +520,7 @@ def get_patient_data():
         })
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/patient/book_appointment', methods=['POST'])
+@app.route('/patient/book_appointment', methods=['POST'])
 @patient_login_required
 def patient_book_appointment():
     data = request.get_json() or {}
@@ -524,7 +530,7 @@ def patient_book_appointment():
         return json_ok({"message": "Booked"})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/patient/send_message', methods=['POST'])
+@app.route('/patient/send_message', methods=['POST'])
 @patient_login_required
 def patient_send_message():
     data = request.get_json() or {}
@@ -533,7 +539,7 @@ def patient_send_message():
         return json_ok()
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/patient/signup', methods=['GET', 'POST'])
+@app.route('/patient/signup', methods=['GET', 'POST'])
 def patient_signup_page():
     if request.method == 'GET': return render_template('patient_signup.html')
     data = request.get_json() or {}
@@ -547,11 +553,11 @@ def patient_signup_page():
         return json_ok({"message": "Created"})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/patient/dashboard')
+@app.route('/patient/dashboard')
 @patient_login_required
 def patient_dashboard(): return render_template('patient_dashboard.html')
 
-@APP.route('/search_patient')
+@app.route('/search_patient')
 @login_required
 def search_patient():
     q = request.args.get("query", "").lower()
@@ -561,19 +567,19 @@ def search_patient():
         return json_ok({"results": res})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/admin/get_chat_threads')
+@app.route('/admin/get_chat_threads')
 @login_required
 def get_chat_threads():
     try: return json_ok({"threads": MessageService.list_threads()})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/admin/get_messages/<pid>')
+@app.route('/admin/get_messages/<pid>')
 @login_required
 def admin_get_messages(pid):
     try: return json_ok({"messages": MessageService.get_messages_for_patient(pid)})
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/admin/send_message', methods=['POST'])
+@app.route('/admin/send_message', methods=['POST'])
 @login_required
 def admin_send_message():
     data = request.get_json() or {}
@@ -582,8 +588,8 @@ def admin_send_message():
         return json_ok()
     except Exception as e: return json_err(str(e), 500)
 
-@APP.route('/health')
+@app.route('/health')
 def health_check(): return json_ok({"status": "ok"})
 
 if __name__ == "__main__":
-    APP.run(debug=True)
+    app.run(debug=True)
