@@ -496,6 +496,27 @@ def book_appointment():
 @app.route('/delete_appointment/<int:appt_id>', methods=['DELETE'])
 def delete_appointment(appt_id):
     if not appointments_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+    
+    try:
+        # Permission Check
+        if 'patient_id' in session:
+            # If patient is logged in, verify ownership
+            all_appts = appointments_sheet.get_all_records()
+            appt = next((a for a in all_appts if str(a['appt_id']) == str(appt_id)), None)
+            
+            if not appt:
+                return jsonify({'success': False, 'message': 'Appointment not found'}), 404
+                
+            if str(appt['patient_id']) != str(session['patient_id']):
+                return jsonify({'success': False, 'message': 'Unauthorized'}), 403
+
+        # Proceed with deletion
+        all_appts = appointments_sheet.get_all_records()
+        row_to_delete = None
+        
+        for i, appt in enumerate(all_appts):
+            if str(appt['appt_id']) == str(appt_id):
                 row_to_delete = i + 2 # Header is row 1, data starts at row 2
                 break
         
