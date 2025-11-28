@@ -105,6 +105,95 @@ except Exception as e:
     print(f"CRITICAL ERROR connecting to Google Sheets: {e}")
 
 
+# --- Diagnostic & Setup Routes ---
+
+@app.route('/health')
+def health_check():
+    """Checks the health of the application and database connections."""
+    status = {
+        'status': 'ok',
+        'database': 'connected',
+        'sheets': {}
+    }
+    
+    try:
+        if not patients_sheet:
+            status['status'] = 'error'
+            status['database'] = 'disconnected'
+            return jsonify(status), 500
+            
+        # Check each sheet
+        sheets_to_check = {
+            'Patients': patients_sheet,
+            'Users': users_sheet,
+            'Visits': visits_sheet,
+            'Appointments': appointments_sheet,
+            'Messages': messages_sheet
+        }
+        
+        for name, sheet in sheets_to_check.items():
+            try:
+                if sheet:
+                    sheet.get_all_records() # Try to read
+                    status['sheets'][name] = 'ok'
+                else:
+                    status['sheets'][name] = 'missing_object'
+                    status['status'] = 'warning'
+            except Exception as e:
+                status['sheets'][name] = f'error: {str(e)}'
+                status['status'] = 'error'
+                
+    except Exception as e:
+        status['status'] = 'critical_error'
+        status['error'] = str(e)
+        return jsonify(status), 500
+        
+    return jsonify(status)
+
+@app.route('/setup_db')
+def setup_database():
+    """Ensures all required sheets and headers exist."""
+    if not spreadsheet:
+        return jsonify({'success': False, 'message': 'Spreadsheet connection failed'}), 500
+        
+    results = {}
+    
+    # Define schemas
+    schemas = {
+        "Patients": ["id", "name", "age", "phone", "address", "problems", "last_visit", "password_hash"],
+        "Users": ["username", "password_hash", "role"],
+        "Visits": ["visit_id", "patient_id", "date", "diagnosis", "prescription", "notes", "doctor_name"],
+        "Appointments": ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes", "doctor", "issue"],
+        "Messages": ["msg_id", "patient_id", "sender", "content", "timestamp"]
+    }
+    
+    try:
+        for title, headers in schemas.items():
+            try:
+                try:
+                    ws = spreadsheet.worksheet(title)
+                    results[title] = 'Exists'
+                    # Check headers (optional, but good for verification)
+                    current_headers = ws.row_values(1)
+                    if len(current_headers) < len(headers):
+                        # Update headers if missing
+                        ws.resize(cols=len(headers))
+                        for i, h in enumerate(headers):
+                            if i >= len(current_headers):
+                                ws.update_cell(1, i+1, h)
+                        results[title] = 'Updated Headers'
+                except gspread.exceptions.WorksheetNotFound:
+                    ws = spreadsheet.add_worksheet(title=title, rows=100, cols=20)
+                    ws.append_row(headers)
+                    results[title] = 'Created'
+            except Exception as e:
+                results[title] = f'Error: {str(e)}'
+                
+        return jsonify({'success': True, 'results': results})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Setup failed: {str(e)}'}), 500
+
 # --- Flask Routes ---
 
 # --- Auth Decorator ---

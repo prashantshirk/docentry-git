@@ -160,29 +160,188 @@
         <!-- Profile -->
         <div class="section">
             <h2>My Profile</h2>
+            <div id="profile-content">Loading...</div>
+        </div>
+
+        <!-- Appointments -->
+        <div class="section">
+            <h2>Appointments</h2>
+            <div style="margin-bottom: 20px;">
+                <h3>Book New</h3>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                    <input type="date" id="book-date" style="padding: 8px; border-radius: 4px; border: 1px solid #ddd;">
+                    <input type="time" id="book-time" style="padding: 8px; border-radius: 4px; border: 1px solid #ddd;">
+                    <input type="text" id="book-doctor" placeholder="Doctor Name"
+                        style="padding: 8px; border-radius: 4px; border: 1px solid #ddd;">
+                    <input type="text" id="book-issue" placeholder="Reason/Issue"
+                        style="padding: 8px; border-radius: 4px; border: 1px solid #ddd;">
+                    <button onclick="bookAppointment()" class="btn btn-primary">Book</button>
+                </div>
+            </div>
+            <h3>Upcoming</h3>
+            <div id="appointments-list">Loading...</div>
+        </div>
+
+        <!-- Chat -->
+        <div class="section" style="flex-basis: 100%;">
+            <h2>Message Doctor/Admin</h2>
+            <div class="chat-box" id="chat-box">
+                <!-- Messages go here -->
+            </div>
+            <div class="chat-input">
+                <input type="text" id="chat-msg" placeholder="Type a message...">
+                <button onclick="sendMessage()" class="btn btn-primary">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadData() {
+            try {
+                const response = await fetch('/patient/get_data');
+                const result = await response.json();
+
+                if (result.success) {
+                    renderProfile(result.profile);
+                    renderAppointments(result.appointments);
+                    renderChat(result.messages);
+                }
+            } catch (e) {
+                console.error("Error loading data", e);
+            }
+        }
+
+        function renderProfile(p) {
+            const html = `
+                <div class="info-row"><strong>Name:</strong> ${p.name}</div>
+                <div class="info-row"><strong>ID:</strong> ${p.id}</div>
+                <div class="info-row"><strong>Age:</strong> ${p.age}</div>
+                <div class="info-row"><strong>Phone:</strong> ${p.phone}</div>
+                <div class="info-row"><strong>Address:</strong> ${p.address}</div>
+                <div class="info-row"><strong>History:</strong> ${p.problems}</div>
+            `;
+            document.getElementById('profile-content').innerHTML = html;
+        }
+
+        function renderAppointments(appts) {
+            const container = document.getElementById('appointments-list');
+            if (appts.length === 0) {
+                container.innerHTML = '<p>No appointments found.</p>';
+                return;
+            }
+            let html = '';
+            appts.forEach(a => {
+                html += `
+                    <div class="appt-item">
+                        <div style="display: flex; justify-content: space-between; align-items: start;">
+                            <div>
+                                <strong>${a.date} at ${a.time}</strong>
+                                <br><strong>Doctor:</strong> ${a.doctor || 'Not assigned'}
+                                <br><strong>Issue:</strong> ${a.issue || 'Not specified'}
+                                <br><small>${a.notes}</small>
+                            </div>
+                            <div style="text-align: right;">
+                                <span style="background: #eee; padding: 2px 6px; border-radius: 4px;">${a.status}</span>
+                                <br>
+                                <button onclick="deleteAppointment(${a.id})" class="btn" style="background: #dc3545; color: white; padding: 4px 8px; font-size: 0.8em; margin-top: 5px; border: none; border-radius: 4px; cursor: pointer;">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderChat(msgs) {
+            const box = document.getElementById('chat-box');
+            box.innerHTML = '';
+            msgs.forEach(m => {
+                const div = document.createElement('div');
+                div.className = `message ${m.sender}`;
+                div.innerHTML = `
+                    <div>${m.content}</div>
+                    <div style="font-size: 0.8em; opacity: 0.7; margin-top: 4px;">${m.timestamp}</div>
+                `;
+                box.appendChild(div);
+            });
+            box.scrollTop = box.scrollHeight;
+        }
+
+        async function bookAppointment() {
+            const date = document.getElementById('book-date').value;
+            const time = document.getElementById('book-time').value;
+            const doctor = document.getElementById('book-doctor').value;
+            const issue = document.getElementById('book-issue').value;
+
+            if (!date || !time) {
+                alert('Please select date and time');
+                return;
+            }
 
             try {
-            const response = await fetch('/patient/send_message', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content })
-            });
-            const result = await response.json();
-            if (result.success) {
-            input.value = '';
-            loadData(); // Refresh chat
-            }
+                const response = await fetch('/patient/book_appointment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ date, time, doctor, issue })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    alert('Booked successfully!');
+                    document.getElementById('book-date').value = '';
+                    document.getElementById('book-time').value = '';
+                    document.getElementById('book-doctor').value = '';
+                    document.getElementById('book-issue').value = '';
+                    loadData(); // Refresh
+                } else {
+                    alert(result.message);
+                }
             } catch (e) {
-            alert('Error sending message');
+                alert('Error booking appointment');
             }
+        }
+
+        async function deleteAppointment(id) {
+            if (!confirm('Are you sure you want to cancel this appointment?')) return;
+            try {
+                const response = await fetch(`/delete_appointment/${id}`, { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    loadData();
+                } else {
+                    alert(result.message);
+                }
+            } catch (e) {
+                alert('Error cancelling appointment');
             }
+        }
 
-            // Initial load
-            loadData();
+        async function sendMessage() {
+            const input = document.getElementById('chat-msg');
+            const content = input.value;
+            if (!content) return;
 
-            // Poll for new messages every 10 seconds
-            setInterval(loadData, 10000);
-            </script>
+            try {
+                const response = await fetch('/patient/send_message', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    input.value = '';
+                    loadData(); // Refresh chat
+                }
+            } catch (e) {
+                alert('Error sending message');
+            }
+        }
+
+        // Initial load
+        loadData();
+
+        // Poll for new messages every 10 seconds
+        setInterval(loadData, 10000);
+    </script>
 </body>
 
 </html>
