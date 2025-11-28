@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from functools import wraps
 
-# --- NEW IMPORT ---
-import requests  # Required for IP location tracking
+# Required for tracking
+import requests 
 
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -29,7 +29,6 @@ logger = logging.getLogger("PatientApp")
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "super_secret_key_change_this")
 
-# Setup Rate Limiter
 limiter = Limiter(
     get_remote_address,
     app=app,
@@ -163,13 +162,14 @@ class SheetsClient:
     def find_row_index(self, title: str, col_index_zero_based: int, value: str) -> Optional[int]:
         vals = self.get_all_values_cached(title)
         for i, row in enumerate(vals):
+            # Safe comparison even if row is shorter
             if len(row) > col_index_zero_based and str(row[col_index_zero_based]) == str(value):
                 return i + 1
         return None
 
 sheets = SheetsClient()
 
-# Schemas - Automatically creates AccessLogs tab if missing
+# Schemas
 DEFAULT_SCHEMAS = {
     "Patients": ["id", "name", "age", "phone", "address", "problems", "last_visit", "password_hash"],
     "Users": ["username", "password_hash", "role"],
@@ -193,14 +193,13 @@ def ensure_sheets_and_headers():
         except Exception as e:
             logger.error(f"Schema check error {title}: {e}")
 
-# Startup Logic
+# Startup
 try:
     ensure_sheets_and_headers()
     try:
         users = sheets.get_all_records_cached("Users")
         if not any(u.get("username") == "admin" for u in users):
             sheets.append_row("Users", ["admin", generate_password_hash("admin123"), "admin"])
-            logger.info("Created default admin user.")
     except Exception: pass
 except Exception as e:
     logger.critical(f"Startup error: {e}")
@@ -208,45 +207,46 @@ except Exception as e:
 # --------- 5. Services ---------
 
 class LogService:
-    """Handles logging of critical security events to Google Sheets."""
     sheet = "AccessLogs"
 
     @staticmethod
     def get_ip():
+        # Get real IP on Vercel
         if request.headers.getlist("X-Forwarded-For"):
             return request.headers.getlist("X-Forwarded-For")[0]
         return request.remote_addr
 
     @staticmethod
     def get_ip_info(ip):
-        """Fetches ISP and Location data from ip-api.com (Free tier)."""
+        """Fetches Location & ISP data."""
         try:
-            # 3 second timeout prevents hanging if API is slow
-            response = requests.get(f"http://ip-api.com/json/{ip}", timeout=3)
+            # Short timeout to prevent lag
+            response = requests.get(f"http://ip-api.com/json/{ip}", timeout=2)
             data = response.json()
             if data['status'] == 'success':
                 return {
-                    "location": f"{data.get('city')}, {data.get('country')}",
-                    "isp": data.get('isp')
+                    "location": f"{data.get('city', '?')}, {data.get('country', '?')}",
+                    "isp": data.get('isp', 'Unknown')
                 }
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error(f"IP API Error: {e}")
         return {"location": "Unknown", "isp": "Unknown"}
 
     @classmethod
     def log_event(cls, action, username="Guest"):
-        # Run in a separate thread so the user doesn't wait for logging
+        # Log in separate thread to not slow down the user
         def _log():
             try:
                 ip = cls.get_ip()
                 user_agent = request.headers.get('User-Agent')
                 
-                # Fetch details
+                # Fetch ISP/Location
                 info = cls.get_ip_info(ip)
                 
                 new_id = str(uuid.uuid4())[:8]
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+                # The actual data row (NOT headers)
                 row = [
                     new_id, 
                     timestamp, 
@@ -259,11 +259,9 @@ class LogService:
                 ]
                 
                 sheets.append_row(cls.sheet, row)
-                logger.info(f"TRACKED: {action} | IP: {ip} | Loc: {info['location']}")
             except Exception as e:
                 logger.error(f"Tracking failed: {e}")
 
-        # Fire and forget (threading)
         threading.Thread(target=_log).start()
 
 class AuthService:
@@ -282,9 +280,27 @@ class PatientService:
     def create_patient(cls, payload):
         if not all(k in payload for k in ["name", "age", "problems"]):
             raise ValueError("Name, Age, and Problems required")
-        new_id = str(uuid.uuid4())[:8]
-        row = [new_id, payload["name"], payload["age"], payload.get("phone", ""), 
-               payload.get("address", ""), payload["problems"], datetime.now().strftime("%Y-%m-%d"), ""]
+        
+        # --- SEQUENTIAL ID LOGIC (0001, 0002) ---
+        all_data = sheets.get_all_values_cached(cls.sheet)
+        # Length of data is headers + patients. 
+        # If len is 1 (headers only), next ID is 1.
+        # If len is 2 (header + 1 patient), next ID is 2.
+        next_id_num = len(all_data) 
+        
+        # Format as 4 digit string: 1 -> "0001"
+        new_id = str(next_id_num).zfill(4)
+        
+        row = [
+            new_id, 
+            payload["name"], 
+            payload["age"], 
+            payload.get("phone", ""), 
+            payload.get("address", ""), 
+            payload["problems"], 
+            datetime.now().strftime("%Y-%m-%d"), 
+            "" # password hash
+        ]
         sheets.append_row(cls.sheet, row)
         return new_id
 
@@ -421,7 +437,7 @@ class MessageService:
         msgs = sheets.get_all_records_cached(cls.sheet)
         return [m for m in msgs if str(m.get("patient_id")) == str(pid)]
 
-# --------- 6. Routes (Updated with Logging) ---------
+# --------- 6. Routes ---------
 
 @app.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
@@ -431,21 +447,18 @@ def login_page():
     data = request.get_json() or {}
     username = data.get("username")
     password = data.get("password")
-    
     if not username or not password:
-        LogService.log_event("Admin Login Failed - Missing Data", "Unknown")
         return json_err("Missing credentials", 400)
-
+    
+    # Track attempt
     user = AuthService.verify_user(username, password)
     if user:
         session['user'] = username
         session['role'] = user.get("role")
-        logger.info(f"User {username} logged in")
         LogService.log_event("Admin Login Success", username)
         return json_ok()
     
-    LogService.log_event("Admin Login Failed - Bad Creds", username)
-    logger.warning(f"Failed login attempt for {username}")
+    LogService.log_event("Admin Login Failed", username)
     return json_err("Invalid credentials", 401)
 
 @app.route('/patient/login', methods=['GET', 'POST'])
@@ -456,17 +469,17 @@ def patient_login_page():
     data = request.get_json() or {}
     pid = data.get("patient_id")
     password = data.get("password")
+    
     try:
         idx = sheets.find_row_index("Patients", 0, str(pid))
-        if not idx: 
-            LogService.log_event("Patient Login Failed - ID Not Found", pid or "Unknown")
+        if not idx:
+            LogService.log_event("Patient Login Failed - ID Not Found", pid or "?")
             return json_err("ID not found", 404)
             
         row = sheets._get_ws("Patients").row_values(idx)
         if len(row)>7 and row[7] and check_password_hash(row[7], password):
             session["patient_id"] = str(pid)
             session["patient_name"] = row[1]
-            logger.info(f"Patient {pid} logged in")
             LogService.log_event("Patient Login Success", pid)
             return json_ok()
             
@@ -494,10 +507,11 @@ def add_patient():
         pid = data.get("patient_id")
         if pid:
             PatientService.update_patient(pid, data)
-            logger.info(f"Updated patient {pid}")
             return json_ok({"message": f"Updated {pid}"})
+        
+        # New Patient (Sequential ID)
         new_id = PatientService.create_patient(data)
-        logger.info(f"Created patient {new_id}")
+        LogService.log_event("Admin Created Patient", new_id)
         return json_ok({"message": "Created", "patient_id": new_id})
     except Exception as e:
         logger.error(f"Add patient error: {e}")
@@ -540,6 +554,7 @@ def dashboard_stats():
         return json_ok({"total_patients": len(patients), "patients_today": patients_today, "chart_dates": dates, "chart_counts": chart_counts})
     except Exception as e: return json_err(str(e), 500)
 
+# --- Appointments & Visits & Messages ---
 @app.route('/book_appointment', methods=['POST'])
 @login_required
 def book_appointment():
@@ -661,7 +676,7 @@ def admin_send_message():
 @app.route('/health')
 def health_check(): return json_ok({"status": "ok"})
 
-# Error handler for rate limits
+# Error handler
 @app.errorhandler(429)
 def ratelimit_handler(e):
     return json_err("Rate limit exceeded. Try again later.", 429)

@@ -1,8 +1,8 @@
-Flask
-gspread
-gspread-dataframe
-pandas
-google-auth-oauthlib
-fpdf
+Flask==3.0.0
+gspread==6.0.0
+google-auth==2.22.0
+werkzeug==3.0.0
+fpdf==1.7.2
+pandas==2.1.0
 Flask-Limiter==3.5.0
-requests
+requests==2.31.0
