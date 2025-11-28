@@ -105,6 +105,44 @@ except Exception as e:
     print(f"CRITICAL ERROR connecting to Google Sheets: {e}")
 
 
+# --- Caching Layer ---
+import time
+
+class DataCache:
+    def __init__(self, ttl_seconds=5):
+        self._cache = {}
+        self._ttl = ttl_seconds
+
+    def get(self, key, fetch_func):
+        """
+        Returns cached data if valid, otherwise fetches new data.
+        key: Unique identifier for the data (e.g., 'patients_all')
+        fetch_func: Function to call if cache is stale/missing
+        """
+        now = time.time()
+        if key in self._cache:
+            data, timestamp = self._cache[key]
+            if now - timestamp < self._ttl:
+                return data
+        
+        # Fetch new data
+        print(f"[CACHE] Fetching fresh data for: {key}")
+        data = fetch_func()
+        self._cache[key] = (data, now)
+        return data
+
+    def invalidate(self, key):
+        """Removes a specific key from the cache."""
+        if key in self._cache:
+            print(f"[CACHE] Invalidating: {key}")
+            del self._cache[key]
+            
+    def invalidate_all(self):
+        self._cache = {}
+
+# Initialize Cache
+data_cache = DataCache(ttl_seconds=5)
+
 # --- Diagnostic & Setup Routes ---
 
 @app.route('/health')
@@ -283,385 +321,6 @@ def add_patient():
                 # Update address if provided
                 if 'address' in data:
                     patients_sheet.update_cell(cell.row, 5, data['address'])  # Column 5: address
-                
-                # Update problems and last_visit
-                patients_sheet.update_cell(cell.row, 6, updated_problems)  # Column 6: problems
-                patients_sheet.update_cell(cell.row, 7, datetime.now().strftime('%Y-%m-%d'))  # Column 7: last_visit
-                
-                return jsonify({
-                    'success': True,
-                    'message': f"Patient ID {patient_id} updated successfully."
-                })
-
-            except gspread.exceptions.CellNotFound:
-                # This error occurs if the find() method doesn't find the ID
-                return jsonify({'success': False, 'message': f"Update failed: Patient ID {patient_id} not found."}), 404
-        
-        # --- CREATE NEW PATIENT ---
-        else:
-            # For new patients, name, age, and problems are required
-            if not all(key in data for key in ['name', 'age', 'problems']):
-                return jsonify({'success': False, 'message': 'Name, Age, and Problems are required for new patients.'}), 400
-
-            # Get all records to determine the next patient_id
-            all_records = patients_sheet.get_all_records()
-            # The new ID is the number of header rows (1) + number of data rows
-            next_id = len(all_records) + 1
-            
-            # Create the new row to be added
-            new_row = [
-                next_id,
-                data['name'],
-                data['age'],
-                data.get('phone', ''),  # Phone number (optional)
-                data.get('address', ''),  # Address (optional)
-                data['problems'],
-                datetime.now().strftime('%Y-%m-%d')
-            ]
-            
-            # Append the new row to the sheet
-            patients_sheet.append_row(new_row)
-            
-            return jsonify({
-                'success': True,
-                'message': f"New patient added successfully! Patient ID: {next_id}",
-                'patient_id': next_id
-            })
-
-    except Exception as e:
-        print(f"Error in /add_patient: {str(e)}")
-        return jsonify({'success': False, 'message': 'An unexpected server error occurred.'}), 500
-
-
-@app.route('/get_all_patients')
-@login_required
-def get_all_patients():
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
-        
-    try:
-        # Get all values (list of lists) to avoid header issues
-        all_values = patients_sheet.get_all_values()
-        
-        if not all_values or len(all_values) < 2:
-             return jsonify({'success': True, 'patients': []})
-             
-        # Skip header row (index 0)
-        # Expected columns: ID, Name, Age, Phone, Address, Problems, Last Visit
-        patients = []
-        for row in all_values[1:]:
-            if not row: continue # Skip empty rows
-            # Ensure row has enough columns
-            while len(row) < 7:
-                row.append("")
-                
-            patients.append({
-                'id': row[0],
-                'name': row[1],
-                'age': row[2],
-                'phone': row[3],
-                'address': row[4],
-                'problems': row[5],
-                'last_visit': row[6]
-            })
-            
-        return jsonify({'success': True, 'patients': patients})
-    except Exception as e:
-        print(f"Error in /get_all_patients: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error retrieving patients'}), 500
-
-
-@app.route('/delete_patient/<int:patient_id>', methods=['DELETE'])
-@login_required
-def delete_patient(patient_id):
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
-        
-    try:
-        # Use get_all_values to find the row index manually
-        all_values = patients_sheet.get_all_values()
-        
-        row_to_delete = -1
-        # Iterate to find the row with the matching ID (Column 0)
-        # Row indices in gspread are 1-based
-        for i, row in enumerate(all_values):
-            if len(row) > 0 and str(row[0]) == str(patient_id):
-                row_to_delete = i + 1 # 1-based index
-                break
-        
-        if row_to_delete == -1:
-            return jsonify({'success': False, 'message': 'Patient not found'}), 404
-            
-        # Delete the row
-        patients_sheet.delete_rows(row_to_delete)
-        
-        return jsonify({'success': True, 'message': f'Patient ID {patient_id} deleted successfully'})
-    except Exception as e:
-        print(f"Error in /delete_patient: {str(e)}")
-        return jsonify({'success': False, 'message': f'Error deleting patient: {str(e)}'}), 500
-
-
-from fpdf import FPDF
-import io
-
-# ... (existing imports)
-
-@app.route('/dashboard_stats')
-@login_required
-def dashboard_stats():
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Server error: Could not connect to the database.'}), 500
-        
-    try:
-        # Use get_all_values for safety
-        all_values = patients_sheet.get_all_values()
-        # Skip header
-        patient_rows = all_values[1:] if all_values and len(all_values) > 1 else []
-        
-        all_visits = visits_sheet.get_all_records() if visits_sheet else []
-        
-        total_patients = len(patient_rows)
-        
-        # --- Stats for Cards ---
-        today = datetime.now().strftime('%Y-%m-%d')
-        # Last visit is column index 6 (0-based)
-        patients_today = sum(1 for row in patient_rows if len(row) > 6 and row[6] == today)
-        
-        # --- Stats for Charts ---
-        # Visits per day (last 7 days)
-        from collections import Counter
-        
-        visit_counts = Counter()
-        for v in all_visits:
-            # Date format in visits is YYYY-MM-DD HH:MM
-            if 'date' in v:
-                date_str = v['date'].split(' ')[0]
-                visit_counts[date_str] += 1
-            
-        # Get last 7 days dates
-        dates = []
-        counts = []
-        for i in range(6, -1, -1):
-            d = (datetime.now() - pd.Timedelta(days=i)).strftime('%Y-%m-%d')
-            dates.append(d)
-            counts.append(visit_counts.get(d, 0))
-            
-        return jsonify({
-            'success': True, 
-            'total_patients': total_patients,
-            'patients_today': patients_today,
-            'chart_dates': dates,
-            'chart_counts': counts
-        })
-    except Exception as e:
-        print(f"Error in /dashboard_stats: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error retrieving stats'}), 500
-
-# --- Appointment Routes ---
-@app.route('/book_appointment', methods=['POST'])
-@login_required
-def book_appointment():
-    if not appointments_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        data = request.get_json()
-        # Required: patient_id, date, time
-        if not all(k in data for k in ['patient_id', 'date', 'time']):
-             return jsonify({'success': False, 'message': 'Missing required fields'}), 400
-             
-        # Generate ID
-        all_appts = appointments_sheet.get_all_records()
-        next_id = len(all_appts) + 1
-        
-        new_appt = [
-            next_id,
-            data['patient_id'],
-            data.get('patient_name', 'Unknown'),
-            data['date'],
-            data['time'],
-            'Scheduled', # Status
-            data.get('notes', ''),
-            data.get('doctor', ''),
-            data.get('issue', '')
-        ]
-        
-        appointments_sheet.append_row(new_appt)
-        return jsonify({'success': True, 'message': 'Appointment booked successfully'})
-        
-    except Exception as e:
-        print(f"Error booking appointment: {e}")
-        return jsonify({'success': False, 'message': 'Error booking appointment'}), 500
-
-@app.route('/delete_appointment/<int:appt_id>', methods=['DELETE'])
-def delete_appointment(appt_id):
-    if not appointments_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-    
-    try:
-        all_appts = appointments_sheet.get_all_records()
-        row_to_delete = None
-        
-        for i, appt in enumerate(all_appts):
-            if str(appt['appt_id']) == str(appt_id):
-                row_to_delete = i + 2
-                break
-        
-        if row_to_delete:
-            appointments_sheet.delete_rows(row_to_delete)
-            return jsonify({'success': True, 'message': 'Appointment deleted'})
-        else:
-            return jsonify({'success': False, 'message': 'Appointment not found'}), 404
-            
-    except Exception as e:
-        print(f"Error deleting appointment: {e}")
-        return jsonify({'success': False, 'message': 'Error deleting appointment'}), 500
-
-@app.route('/get_appointments')
-@login_required
-def get_appointments():
-    if not appointments_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        # Use get_all_values for robustness against header changes
-        rows = appointments_sheet.get_all_values()
-        if len(rows) < 2:
-            return jsonify({'success': True, 'appointments': []})
-            
-        appointments = []
-        # Skip header
-        for row in rows[1:]:
-            if not row: continue
-            # Ensure row has enough columns (Schema: ID, PID, PName, Date, Time, Status, Notes, Doctor, Issue)
-            # We need at least up to Time (index 4)
-            if len(row) < 5: continue
-            
-            appointments.append({
-                'appt_id': row[0],
-                'patient_id': row[1],
-                'patient_name': row[2],
-                'date': row[3],
-                'time': row[4],
-                'status': row[5] if len(row) > 5 else '',
-                'notes': row[6] if len(row) > 6 else '',
-                'doctor': row[7] if len(row) > 7 else '',
-                'issue': row[8] if len(row) > 8 else ''
-            })
-        
-        return jsonify({'success': True, 'appointments': appointments})
-    except Exception as e:
-         print(f"Error getting appointments: {e}")
-         return jsonify({'success': False, 'message': 'Error retrieving appointments'}), 500
-
-# --- Visit Routes ---
-# ... (add_visit and get_visits are fine, let's skip to patient_get_data)
-
-@app.route('/patient/get_data')
-@patient_login_required
-def get_patient_data():
-    if not patients_sheet or not appointments_sheet or not messages_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    patient_id = session['patient_id']
-    
-    try:
-        # 1. Profile
-        try:
-            cell = patients_sheet.find(str(patient_id), in_column=1)
-            p_row = patients_sheet.row_values(cell.row)
-            
-            profile = {
-                'id': p_row[0] if len(p_row) > 0 else '',
-                'name': p_row[1] if len(p_row) > 1 else '',
-                'age': p_row[2] if len(p_row) > 2 else '',
-                'phone': p_row[3] if len(p_row) > 3 else '',
-                'address': p_row[4] if len(p_row) > 4 else '',
-                'problems': p_row[5] if len(p_row) > 5 else '',
-                'last_visit': p_row[6] if len(p_row) > 6 else ''
-            }
-        except gspread.exceptions.CellNotFound:
-            return jsonify({'success': False, 'message': 'Patient profile not found'}), 404
-        
-        # 2. Appointments (Index based)
-        appt_rows = appointments_sheet.get_all_values()
-        my_appts = []
-        if len(appt_rows) > 1:
-            for row in appt_rows[1:]:
-                # Check if patient_id matches (Index 1)
-                if len(row) > 1 and str(row[1]) == str(patient_id):
-                    my_appts.append({
-                        'appt_id': row[0],
-                        'date': row[3] if len(row) > 3 else '',
-                        'time': row[4] if len(row) > 4 else '',
-                        'status': row[5] if len(row) > 5 else '',
-                        'notes': row[6] if len(row) > 6 else '',
-                        'doctor': row[7] if len(row) > 7 else '',
-                        'issue': row[8] if len(row) > 8 else ''
-                    })
-        
-        # 3. Messages (Index based)
-        msg_rows = messages_sheet.get_all_values()
-        my_msgs = []
-        if len(msg_rows) > 1:
-            for row in msg_rows[1:]:
-                # Schema: ID, PID, Sender, Content, Timestamp
-                # Check PID (Index 1)
-                if len(row) > 1 and str(row[1]) == str(patient_id):
-                    my_msgs.append({
-                        'id': row[0],
-                        'sender': row[2] if len(row) > 2 else '',
-                        'content': row[3] if len(row) > 3 else '',
-                        'timestamp': row[4] if len(row) > 4 else ''
-                    })
-        
-        return jsonify({
-            'success': True,
-            'profile': profile,
-            'appointments': my_appts,
-            'messages': my_msgs
-        })
-        
-    except Exception as e:
-        print(f"Error fetching patient data: {e}")
-        return jsonify({'success': False, 'message': 'Error fetching data'}), 500
-
-@app.route('/patient/book_appointment', methods=['POST'])
-@patient_login_required
-def patient_book_appointment():
-    # Re-use existing logic but force patient_id from session
-    if not appointments_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        data = request.get_json()
-        patient_id = session['patient_id']
-        patient_name = session['patient_name']
-        
-        if not all(k in data for k in ['date', 'time']):
-             return jsonify({'success': False, 'message': 'Date and Time are required'}), 400
-             
-        all_appts = appointments_sheet.get_all_records()
-        next_id = len(all_appts) + 1
-        
-        new_appt = [
-            next_id,
-            patient_id,
-            patient_name,
-            data['date'],
-            data['time'],
-            'Scheduled',
-            data.get('notes', 'Booked by Patient'),
-            data.get('doctor', ''),
-            data.get('issue', '')
-        ]
-        
-        appointments_sheet.append_row(new_appt)
-        return jsonify({'success': True, 'message': 'Appointment booked successfully'})
-        
-    except Exception as e:
-        print(f"Error booking appointment: {e}")
-        return jsonify({'success': False, 'message': 'Error booking appointment'}), 500
 
 @app.route('/patient/send_message', methods=['POST'])
 @patient_login_required
@@ -709,11 +368,17 @@ def patient_login_page():
         return jsonify({'success': False, 'message': 'Database error'}), 500
 
     try:
-        # Find patient by ID (Column 1)
-        try:
-            cell = patients_sheet.find(str(patient_id), in_column=1)
-            row = patients_sheet.row_values(cell.row)
-            
+        # OPTIMIZED: Search in cached data
+        all_patients = data_cache.get('patients_all', lambda: patients_sheet.get_all_values())
+        
+        row = None
+        if len(all_patients) > 1:
+            for r in all_patients[1:]:
+                if len(r) > 0 and str(r[0]) == str(patient_id):
+                    row = r
+                    break
+        
+        if row:
             # Check if password hash exists (Column 8 - index 7)
             if len(row) > 7 and row[7]:
                 stored_hash = row[7]
@@ -725,8 +390,7 @@ def patient_login_page():
                     return jsonify({'success': False, 'message': 'Invalid credentials'}), 401
             else:
                 return jsonify({'success': False, 'message': 'Account not activated. Please sign up first.'}), 401
-                
-        except gspread.exceptions.CellNotFound:
+        else:
             return jsonify({'success': False, 'message': 'Patient ID not found'}), 404
             
     except Exception as e:
@@ -746,126 +410,26 @@ def patient_signup_page():
         return jsonify({'success': False, 'message': 'Database error'}), 500
         
     try:
-        # Find patient
+        # Find patient - OPTIMIZED: Search in cache first to check existence
+        # But for WRITE, we need the actual cell to update.
+        # Strategy: Use cache to validate ID, then use find() only if valid to get cell location for update.
+        # This saves 1 API call if invalid.
+        
+        all_patients = data_cache.get('patients_all', lambda: patients_sheet.get_all_values())
+        found = False
+        for r in all_patients[1:]:
+            if len(r) > 0 and str(r[0]) == str(patient_id):
+                found = True
+                # Check if already registered (in cache)
+                if len(r) > 7 and r[7]:
+                    return jsonify({'success': False, 'message': 'Account already exists. Please login.'}), 400
+                break
+        
+        if not found:
+             return jsonify({'success': False, 'message': 'Patient ID not found. Please contact admin.'}), 404
+             
+        # Proceed to update (requires API call)
         try:
-            cell = patients_sheet.find(str(patient_id), in_column=1)
-            row = patients_sheet.row_values(cell.row)
-            
-            # Check if already registered
-            if len(row) > 7 and row[7]:
-                return jsonify({'success': False, 'message': 'Account already exists. Please login.'}), 400
-                
-            # Create password hash
-            hashed_pw = generate_password_hash(password)
-            
-            # Update patient row with password hash (Column 8)
-            patients_sheet.update_cell(cell.row, 8, hashed_pw)
-            
-            return jsonify({'success': True, 'message': 'Account created successfully'})
-            
-        except gspread.exceptions.CellNotFound:
-            return jsonify({'success': False, 'message': 'Patient ID not found. Please contact admin.'}), 404
-            
-    except Exception as e:
-        print(f"Patient signup error: {e}")
-        return jsonify({'success': False, 'message': 'Signup failed'}), 500
-
-@app.route('/patient/dashboard')
-@patient_login_required
-def patient_dashboard():
-    return render_template('patient_dashboard.html')
-
-@app.route('/search_patient')
-@login_required
-def search_patient():
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    query = request.args.get('query', '').lower()
-    if not query:
-        return jsonify({'success': False, 'results': []})
-        
-    try:
-        all_values = patients_sheet.get_all_values()
-        results = []
-        
-        if len(all_values) > 1:
-            for row in all_values[1:]:
-                if not row: continue
-                # Search in ID (0) and Name (1)
-                p_id = str(row[0]).lower()
-                p_name = str(row[1]).lower() if len(row) > 1 else ''
-                
-                if query in p_id or query in p_name:
-                    results.append({
-                        'id': row[0],
-                        'name': row[1] if len(row) > 1 else '',
-                        'age': row[2] if len(row) > 2 else '',
-                        'phone': row[3] if len(row) > 3 else '',
-                        'address': row[4] if len(row) > 4 else '',
-                        'problems': row[5] if len(row) > 5 else '',
-                        'last_visit': row[6] if len(row) > 6 else ''
-                    })
-                    
-        return jsonify({'success': True, 'results': results})
-        
-    except Exception as e:
-        print(f"Search error: {e}")
-        return jsonify({'success': False, 'message': 'Search failed'}), 500
-
-# --- Admin Chat Routes ---
-
-@app.route('/admin/get_chat_threads')
-@login_required
-def get_chat_threads():
-    if not messages_sheet or not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-    
-    try:
-        all_msgs = messages_sheet.get_all_records()
-        # Use get_all_values for patients to avoid header issues if any
-        p_values = patients_sheet.get_all_values()
-        patient_map = {}
-        if len(p_values) > 1:
-            for row in p_values[1:]:
-                if row: patient_map[str(row[0])] = row[1]
-        
-        threads = {}
-        for m in all_msgs:
-            pid = str(m['patient_id'])
-            if pid not in threads:
-                threads[pid] = {
-                    'patient_id': pid,
-                    'patient_name': patient_map.get(pid, f'Patient {pid}'),
-                    'last_message': '',
-                    'timestamp': '',
-                    'unread': False
-                }
-            
-            threads[pid]['last_message'] = m['content']
-            threads[pid]['timestamp'] = m['timestamp']
-            # If last message is from patient, treat as unread/new
-            if m['sender'] == 'patient':
-                threads[pid]['unread'] = True
-            else:
-                threads[pid]['unread'] = False
-                
-        # Convert to list and sort
-        thread_list = list(threads.values())
-        # Sort by timestamp descending (newest first)
-        thread_list.sort(key=lambda x: x['timestamp'], reverse=True)
-        
-        return jsonify({'success': True, 'threads': thread_list})
-        
-    except Exception as e:
-        print(f"Error getting threads: {e}")
-        return jsonify({'success': False, 'message': str(e)}), 500
-
-@app.route('/admin/get_messages/<int:patient_id>')
-@login_required
-def admin_get_messages(patient_id):
-    if not messages_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
         
     try:
         all_msgs = messages_sheet.get_all_records()

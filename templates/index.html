@@ -568,155 +568,123 @@
                 const res = await fetch(`/search_patient?query=${encodeURIComponent(q)}`);
                 if (!res.ok) throw new Error(`Server returned ${res.status}`);
                 const data = await res.json();
-                const div = document.getElementById('patient_info');
-                if (data.success && data.results.length > 0) {
-                    let html = '';
-                    for (const p of data.results) {
-                        const pData = JSON.stringify(p).replace(/"/g, '&quot;');
-                        html += `
-                        <div style="background:#fff; border:1px solid #ddd; padding:15px; margin-top:10px; border-radius:5px;">
-                            <h4>${p.name} (ID: ${p.id})</h4>
-                            <p>Phone: ${p.phone}</p>
-                            <div style="display:flex; gap:5px; margin-top:10px; flex-wrap:wrap;">
-                                <button onclick="openAddVisit(${p.id}, '${p.name}')" class="btn btn-secondary" style="font-size:0.8em;">Visit</button>
-                                <button onclick="openBookAppt(${p.id}, '${p.name}')" class="btn btn-secondary" style="font-size:0.8em;">Book</button>
-                                <button onclick="openPatientInfo(${pData})" class="btn btn-info" style="font-size:0.8em;">Info</button>
-                                <button onclick="deletePatient(${p.id})" class="btn btn-danger" style="font-size:0.8em;">Del</button>
-                            </div>
-                        </div>`;
-                    }
-                    div.innerHTML = html;
-                } else {
-                    div.innerHTML = '<p>No patients found.</p>';
-                }
-            } catch (e) {
-                console.error(e);
-                alert('Search Error: ' + e.message);
-            }
-        }
-
-        function openPatientInfo(p) {
-            const content = `
-                <div class="info-card-row"><div class="info-card-label">ID</div><div class="info-card-value">${p.id}</div></div>
-                <div class="info-card-row"><div class="info-card-label">Name</div><div class="info-card-value">${p.name}</div></div>
-                <div class="info-card-row"><div class="info-card-label">Age</div><div class="info-card-value">${p.age}</div></div>
                 <div class="info-card-row"><div class="info-card-label">Phone</div><div class="info-card-value">${p.phone}</div></div>
                 <div class="info-card-row"><div class="info-card-label">Address</div><div class="info-card-value">${p.address}</div></div>
                 <div class="info-card-row"><div class="info-card-label">History</div><div class="info-card-value">${p.problems}</div></div>
                 <div class="info-card-row"><div class="info-card-label">Last Visit</div><div class="info-card-value">${p.last_visit}</div></div>
-            `;
-            document.getElementById('patient-details-content').innerHTML = content;
-            document.getElementById('patientInfoModal').style.display = 'flex';
-        }
+                `;
+                document.getElementById('patient-details-content').innerHTML = content;
+                document.getElementById('patientInfoModal').style.display = 'flex';
+            }
 
-        async function addPatient() {
-            const data = {
-                name: document.getElementById('new_name').value,
-                age: document.getElementById('new_age').value,
-                phone: document.getElementById('new_phone').value,
-                address: document.getElementById('new_address').value,
-                problems: document.getElementById('new_problems').value
-            };
-            if (!data.name || !data.age) { alert('Name and Age required'); return; }
-            try {
-                const res = await fetch('/add_patient', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
+            async function addPatient() {
+                const data = {
+                    name: document.getElementById('new_name').value,
+                    age: document.getElementById('new_age').value,
+                    phone: document.getElementById('new_phone').value,
+                    address: document.getElementById('new_address').value,
+                    problems: document.getElementById('new_problems').value
+                };
+                if (!data.name || !data.age) { alert('Name and Age required'); return; }
+                try {
+                    const res = await fetch('/add_patient', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    const r = await res.json();
+                    if (r.success) {
+                        // Show success message on page
+                        const alertBox = document.getElementById('add-patient-success');
+                        alertBox.innerText = `Success! Patient Added.ID: ${ r.patient_id } `;
+                        alertBox.style.display = 'block';
+                        setTimeout(() => alertBox.style.display = 'none', 5000);
+
+                        loadStats();
+                        // Clear inputs
+                        ['new_name', 'new_age', 'new_phone', 'new_address', 'new_problems'].forEach(id => document.getElementById(id).value = '');
+                    } else alert(r.message);
+                } catch (e) { alert('Error'); }
+            }
+
+            async function deletePatient(id) {
+                if (!confirm('Delete patient?')) return;
+                try {
+                    const res = await fetch(`/ delete_patient / ${ id } `, { method: 'DELETE' });
+                    if ((await res.json()).success) {
+                        alert('Deleted');
+                        searchPatient();
+                        loadStats();
+                    }
+                } catch (e) { }
+            }
+
+            // --- Modals ---
+            function openAddVisit(id, name) {
+                document.getElementById('visit_pid').value = id;
+                document.getElementById('addVisitModal').style.display = 'flex';
+            }
+            async function submitVisit() {
+                const data = {
+                    patient_id: document.getElementById('visit_pid').value,
+                    diagnosis: document.getElementById('visit_diag').value,
+                    prescription: document.getElementById('visit_rx').value,
+                    notes: document.getElementById('visit_notes').value
+                };
+                if (!data.diagnosis) { alert('Diagnosis required'); return; }
+                try {
+                    const res = await fetch('/add_visit', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    if ((await res.json()).success) {
+                        alert('Saved');
+                        document.getElementById('addVisitModal').style.display = 'none';
+                    }
+                } catch (e) { }
+            }
+
+            function openBookAppt(id, name) {
+                document.getElementById('appt_pid').value = id;
+                document.getElementById('appt_pname').value = name;
+                document.getElementById('bookApptModal').style.display = 'flex';
+            }
+            async function submitAppt() {
+                const data = {
+                    patient_id: document.getElementById('appt_pid').value,
+                    patient_name: document.getElementById('appt_pname').value,
+                    date: document.getElementById('appt_date').value,
+                    time: document.getElementById('appt_time').value,
+                    doctor: document.getElementById('appt_doc').value,
+                    issue: document.getElementById('appt_issue').value
+                };
+                if (!data.date || !data.time) { alert('Date/Time required'); return; }
+                try {
+                    const res = await fetch('/book_appointment', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                    if ((await res.json()).success) {
+                        alert('Booked');
+                        document.getElementById('bookApptModal').style.display = 'none';
+                        loadAppts();
+                    }
+                } catch (e) { }
+            }
+
+            function openViewAllModal() {
+                document.getElementById('viewAllModal').style.display = 'flex';
+                fetch('/get_all_patients').then(r => r.json()).then(d => {
+                    if (d.success) {
+                        let html = '<table style="width:100%; border-collapse:collapse;"><tr><th style="text-align:left; border-bottom:1px solid #ddd;">ID</th><th style="text-align:left; border-bottom:1px solid #ddd;">Name</th><th style="text-align:left; border-bottom:1px solid #ddd;">Phone</th></tr>';
+                        d.patients.forEach(p => html += `< tr ><td style="padding:8px; border-bottom:1px solid #eee;">${p.id}</td><td style="padding:8px; border-bottom:1px solid #eee;">${p.name}</td><td style="padding:8px; border-bottom:1px solid #eee;">${p.phone}</td></tr >`);
+                        html += '</table>';
+                        document.getElementById('all-patients-container').innerHTML = html;
+                    }
                 });
-                const r = await res.json();
-                if (r.success) {
-                    // Show success message on page
-                    const alertBox = document.getElementById('add-patient-success');
-                    alertBox.innerText = `Success! Patient Added. ID: ${r.patient_id}`;
-                    alertBox.style.display = 'block';
-                    setTimeout(() => alertBox.style.display = 'none', 5000);
-
-                    loadStats();
-                    // Clear inputs
-                    ['new_name', 'new_age', 'new_phone', 'new_address', 'new_problems'].forEach(id => document.getElementById(id).value = '');
-                } else alert(r.message);
-            } catch (e) { alert('Error'); }
-        }
-
-        async function deletePatient(id) {
-            if (!confirm('Delete patient?')) return;
-            try {
-                const res = await fetch(`/delete_patient/${id}`, { method: 'DELETE' });
-                if ((await res.json()).success) {
-                    alert('Deleted');
-                    searchPatient();
-                    loadStats();
-                }
-            } catch (e) { }
-        }
-
-        // --- Modals ---
-        function openAddVisit(id, name) {
-            document.getElementById('visit_pid').value = id;
-            document.getElementById('addVisitModal').style.display = 'flex';
-        }
-        async function submitVisit() {
-            const data = {
-                patient_id: document.getElementById('visit_pid').value,
-                diagnosis: document.getElementById('visit_diag').value,
-                prescription: document.getElementById('visit_rx').value,
-                notes: document.getElementById('visit_notes').value
-            };
-            if (!data.diagnosis) { alert('Diagnosis required'); return; }
-            try {
-                const res = await fetch('/add_visit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                if ((await res.json()).success) {
-                    alert('Saved');
-                    document.getElementById('addVisitModal').style.display = 'none';
-                }
-            } catch (e) { }
-        }
-
-        function openBookAppt(id, name) {
-            document.getElementById('appt_pid').value = id;
-            document.getElementById('appt_pname').value = name;
-            document.getElementById('bookApptModal').style.display = 'flex';
-        }
-        async function submitAppt() {
-            const data = {
-                patient_id: document.getElementById('appt_pid').value,
-                patient_name: document.getElementById('appt_pname').value,
-                date: document.getElementById('appt_date').value,
-                time: document.getElementById('appt_time').value,
-                doctor: document.getElementById('appt_doc').value,
-                issue: document.getElementById('appt_issue').value
-            };
-            if (!data.date || !data.time) { alert('Date/Time required'); return; }
-            try {
-                const res = await fetch('/book_appointment', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                if ((await res.json()).success) {
-                    alert('Booked');
-                    document.getElementById('bookApptModal').style.display = 'none';
-                    loadAppts();
-                }
-            } catch (e) { }
-        }
-
-        function openViewAllModal() {
-            document.getElementById('viewAllModal').style.display = 'flex';
-            fetch('/get_all_patients').then(r => r.json()).then(d => {
-                if (d.success) {
-                    let html = '<table style="width:100%; border-collapse:collapse;"><tr><th style="text-align:left; border-bottom:1px solid #ddd;">ID</th><th style="text-align:left; border-bottom:1px solid #ddd;">Name</th><th style="text-align:left; border-bottom:1px solid #ddd;">Phone</th></tr>';
-                    d.patients.forEach(p => html += `<tr><td style="padding:8px; border-bottom:1px solid #eee;">${p.id}</td><td style="padding:8px; border-bottom:1px solid #eee;">${p.name}</td><td style="padding:8px; border-bottom:1px solid #eee;">${p.phone}</td></tr>`);
-                    html += '</table>';
-                    document.getElementById('all-patients-container').innerHTML = html;
-                }
-            });
-        }
+            }
     </script>
 </body>
 
