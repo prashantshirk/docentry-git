@@ -2,13 +2,13 @@ import logging
 import os
 import json
 import uuid
+import threading  # <--- FIXED: Moved to top so it loads first
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from functools import wraps
 
-# Required for tracking
-import requests 
+import requests # Required for IP tracking
 
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -73,7 +73,7 @@ class SheetsClient:
         self.spreadsheet = None
         self._worksheets = {}
         self._cache = {}
-        self._cache_lock = threading.Lock() # Keep lock for cache safety
+        self._cache_lock = threading.Lock() # Now this works because threading is imported above
         self._last_fetch = {}
         self._init_client()
 
@@ -118,7 +118,6 @@ class SheetsClient:
 
     def get_all_values_cached(self, title: str) -> List[List[str]]:
         now = time.time()
-        # Vercel logic: Lock protects threads within ONE instance.
         with self._cache_lock:
             last = self._last_fetch.get(title, 0)
             if title in self._cache and (now - last) < CACHE_TTL_SECONDS:
@@ -183,14 +182,10 @@ def ensure_sheets_and_headers():
     for title, headers in DEFAULT_SCHEMAS.items():
         try:
             ws = sheets._get_ws(title)
-            # FIX: Check specific cell A1 instead of row_values to avoid empty list confusion
+            # FIX: Check cell A1 to determine if headers exist. Prevents duplicates.
             val_a1 = ws.acell('A1').value
             if not val_a1: 
                 ws.append_row(headers)
-            else:
-                # Optional: Ensure headers match if needed, but for now just skipping if A1 exists
-                # prevents the duplicate header bug.
-                pass
         except Exception as e:
             logger.error(f"Schema check error {title}: {e}")
 
@@ -207,8 +202,6 @@ except Exception as e:
 
 # --------- 5. Services ---------
 
-import threading # Kept ONLY for lock, not for background tasks
-
 class LogService:
     sheet = "AccessLogs"
 
@@ -221,7 +214,7 @@ class LogService:
     @staticmethod
     def get_ip_info(ip):
         try:
-            # 2 second timeout to keep login fast
+            # 2 second timeout
             response = requests.get(f"http://ip-api.com/json/{ip}", timeout=2)
             data = response.json()
             if data['status'] == 'success':
@@ -235,7 +228,7 @@ class LogService:
 
     @classmethod
     def log_event(cls, action, username="Guest"):
-        # FIX: Removed threading. Now runs Synchronously so Vercel doesn't kill it.
+        # Synchronous logging (Vercel safe)
         try:
             ip = cls.get_ip()
             user_agent = request.headers.get('User-Agent')
@@ -278,13 +271,10 @@ class PatientService:
         if not all(k in payload for k in ["name", "age", "problems"]):
             raise ValueError("Name, Age, and Problems required")
         
-        # --- FIX: SEQUENTIAL ID LOGIC (0001, 0002) ---
+        # Sequential ID Logic
         all_data = sheets.get_all_values_cached(cls.sheet)
-        # Length of data includes header. 
-        # If len=1 (header only), next ID is 1.
         next_id_num = len(all_data) 
         
-        # Format as 4 digit string: 1 -> "0001"
         new_id = str(next_id_num).zfill(4)
         
         row = [
@@ -295,7 +285,7 @@ class PatientService:
             payload.get("address", ""), 
             payload["problems"], 
             datetime.now().strftime("%Y-%m-%d"), 
-            "" # password hash
+            "" 
         ]
         sheets.append_row(cls.sheet, row)
         return new_id
@@ -351,7 +341,6 @@ class AppointmentService:
     @classmethod
     def create_appointment(cls, payload):
         if not all(k in payload for k in ["patient_id", "date", "time"]): raise ValueError("Missing fields")
-        # Use UUID for appointments (safe for concurrency)
         new_id = str(uuid.uuid4())[:8]
         row = [new_id, payload["patient_id"], payload.get("patient_name", "Unknown"),
                payload["date"], payload["time"], "Scheduled", 
