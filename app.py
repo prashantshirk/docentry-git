@@ -2,13 +2,14 @@ import logging
 import os
 import json
 import uuid
-import threading  # <--- FIXED: Moved to top so it loads first
+import threading
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from functools import wraps
 
-import requests # Required for IP tracking
+# Required for tracking
+import requests 
 
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -73,7 +74,7 @@ class SheetsClient:
         self.spreadsheet = None
         self._worksheets = {}
         self._cache = {}
-        self._cache_lock = threading.Lock() # Now this works because threading is imported above
+        self._cache_lock = threading.Lock()
         self._last_fetch = {}
         self._init_client()
 
@@ -104,11 +105,17 @@ class SheetsClient:
             logger.critical(f"Google Sheets Connection Failed: {e}")
             self.client = None
 
-    def _get_ws(self, title: str):
+    def _get_ws(self, title: str, force_refresh=False):
         if not self.spreadsheet:
             raise RuntimeError("Spreadsheet not connected")
+        
+        # If we need fresh data or title isn't cached
+        if force_refresh and title in self._worksheets:
+            del self._worksheets[title]
+
         if title in self._worksheets:
             return self._worksheets[title]
+            
         try:
             ws = self.spreadsheet.worksheet(title)
         except gspread.exceptions.WorksheetNotFound:
@@ -140,8 +147,16 @@ class SheetsClient:
         return records
 
     def append_row(self, title: str, row: List[Any]):
-        ws = self._get_ws(title)
-        res = ws.append_row(row, value_input_option='USER_ENTERED')
+        try:
+            # Try normal append
+            ws = self._get_ws(title)
+            res = ws.append_row(row, value_input_option='USER_ENTERED')
+        except Exception:
+            # If it fails (e.g. deleted tab), force refresh worksheet and try once more
+            logger.warning(f"Append failed for {title}, retrying with fresh worksheet ref...")
+            ws = self._get_ws(title, force_refresh=True)
+            res = ws.append_row(row, value_input_option='USER_ENTERED')
+            
         with self._cache_lock:
             self._last_fetch[title] = 0
         return res
@@ -182,7 +197,7 @@ def ensure_sheets_and_headers():
     for title, headers in DEFAULT_SCHEMAS.items():
         try:
             ws = sheets._get_ws(title)
-            # FIX: Check cell A1 to determine if headers exist. Prevents duplicates.
+            # FIX: Only append headers if A1 is totally empty
             val_a1 = ws.acell('A1').value
             if not val_a1: 
                 ws.append_row(headers)
@@ -214,25 +229,27 @@ class LogService:
     @staticmethod
     def get_ip_info(ip):
         try:
-            # 2 second timeout
+            # 2s timeout. If it fails, we catch it.
             response = requests.get(f"http://ip-api.com/json/{ip}", timeout=2)
-            data = response.json()
-            if data['status'] == 'success':
-                return {
-                    "location": f"{data.get('city', '?')}, {data.get('country', '?')}",
-                    "isp": data.get('isp', 'Unknown')
-                }
-        except Exception:
-            pass
+            if response.status_code == 200:
+                data = response.json()
+                if data.get('status') == 'success':
+                    return {
+                        "location": f"{data.get('city', '?')}, {data.get('country', '?')}",
+                        "isp": data.get('isp', 'Unknown')
+                    }
+        except Exception as e:
+            logger.error(f"IP API Error: {e}")
         return {"location": "Unknown", "isp": "Unknown"}
 
     @classmethod
     def log_event(cls, action, username="Guest"):
-        # Synchronous logging (Vercel safe)
+        # Synchronous logging with error catching
         try:
             ip = cls.get_ip()
             user_agent = request.headers.get('User-Agent')
             
+            # Try to get info, default to unknown if fails
             info = cls.get_ip_info(ip)
             
             new_id = str(uuid.uuid4())[:8]
@@ -251,8 +268,10 @@ class LogService:
             
             sheets.append_row(cls.sheet, row)
             logger.info(f"TRACKED: {action} | IP: {ip}")
+            return True
         except Exception as e:
-            logger.error(f"Tracking failed: {e}")
+            logger.error(f"Tracking failed CRITICAL: {e}")
+            return False
 
 class AuthService:
     @staticmethod
@@ -271,10 +290,12 @@ class PatientService:
         if not all(k in payload for k in ["name", "age", "problems"]):
             raise ValueError("Name, Age, and Problems required")
         
-        # Sequential ID Logic
+        # --- FIX: SEQUENTIAL ID LOGIC ---
         all_data = sheets.get_all_values_cached(cls.sheet)
+        # Length includes header. If len=1 (header), next is 1.
         next_id_num = len(all_data) 
         
+        # Format 0001, 0002...
         new_id = str(next_id_num).zfill(4)
         
         row = [
@@ -341,6 +362,7 @@ class AppointmentService:
     @classmethod
     def create_appointment(cls, payload):
         if not all(k in payload for k in ["patient_id", "date", "time"]): raise ValueError("Missing fields")
+        # UUID for appts is fine
         new_id = str(uuid.uuid4())[:8]
         row = [new_id, payload["patient_id"], payload.get("patient_name", "Unknown"),
                payload["date"], payload["time"], "Scheduled", 
@@ -424,6 +446,15 @@ class MessageService:
         return [m for m in msgs if str(m.get("patient_id")) == str(pid)]
 
 # --------- 6. Routes ---------
+
+# DEBUG ROUTE (NEW): Use this to see why logging might be failing
+@app.route('/test_log')
+def test_log():
+    try:
+        success = LogService.log_event("Test Event", "Tester")
+        return jsonify({"success": success, "message": "Check AccessLogs sheet now."})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)})
 
 @app.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
