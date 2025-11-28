@@ -1,0 +1,52 @@
+# System Repair Log
+
+## Date: 2025-11-28
+
+### Issues Reported
+1.  **Patient Dashboard:** UI visible but non-functional (booking, messaging, cancelling failed).
+2.  **Admin Dashboard:** Unresponsive/Broken.
+3.  **Backend:** Suspected data fetching issues.
+
+### Actions Taken
+
+#### 1. Admin Dashboard (`index.html`) - Complete Rewrite
+-   **Status:** Rewritten from scratch.
+-   **Changes:**
+    -   Implemented clean HTML5 structure with CSS variables.
+    -   Restored `loadDashboardStats` and `loadAppointments` functions.
+    -   Fixed `searchPatient` and `generatePatientCard` logic.
+    -   Ensured "Chat", "Add Visit", "Book Appt", and "Delete" buttons are present and functional.
+    -   Fixed modal opening/closing logic.
+
+#### 2. Patient Dashboard (`patient_dashboard.html`) - Emergency Restoration
+-   **Status:** Restored corrupted file.
+-   **Changes:**
+    -   Found file was truncated/corrupted.
+    -   Restored full HTML structure.
+    -   Verified `bookAppointment` sends `doctor` and `issue` fields.
+    -   Verified `deleteAppointment` logic.
+    -   Verified `sendMessage` logic.
+
+#### 3. Backend (`app.py`) - Diagnostics & Verification
+-   **Status:** Verified and Enhanced.
+-   **Changes:**
+    -   Added `/health` route for database connection diagnostics.
+    -   Added `/setup_db` route to auto-repair missing sheets/headers.
+    -   Verified `book_appointment` routes accept new fields.
+    -   Verified `delete_appointment` route exists.
+
+### Verification Steps
+1.  **Patient Portal:**
+    -   Login -> Dashboard loads.
+    -   Book Appointment (with Doctor/Issue) -> Success.
+    -   Cancel Appointment -> Success.
+    -   Chat -> Send message -> Success.
+2.  **Admin Dashboard:**
+    -   Stats load on startup.
+    -   Search Patient -> Card appears with buttons.
+    -   Chat -> Opens modal, loads messages.
+    -   Add Visit -> Saves visit.
+
+### Deployment
+-   All changes pushed to `main` branch.
+-   Vercel deployment triggered automatically.
