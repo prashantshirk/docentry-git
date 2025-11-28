@@ -2,7 +2,6 @@ import logging
 import os
 import json
 import uuid
-import threading
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -74,7 +73,7 @@ class SheetsClient:
         self.spreadsheet = None
         self._worksheets = {}
         self._cache = {}
-        self._cache_lock = threading.Lock()
+        self._cache_lock = threading.Lock() # Keep lock for cache safety
         self._last_fetch = {}
         self._init_client()
 
@@ -119,6 +118,7 @@ class SheetsClient:
 
     def get_all_values_cached(self, title: str) -> List[List[str]]:
         now = time.time()
+        # Vercel logic: Lock protects threads within ONE instance.
         with self._cache_lock:
             last = self._last_fetch.get(title, 0)
             if title in self._cache and (now - last) < CACHE_TTL_SECONDS:
@@ -162,7 +162,6 @@ class SheetsClient:
     def find_row_index(self, title: str, col_index_zero_based: int, value: str) -> Optional[int]:
         vals = self.get_all_values_cached(title)
         for i, row in enumerate(vals):
-            # Safe comparison even if row is shorter
             if len(row) > col_index_zero_based and str(row[col_index_zero_based]) == str(value):
                 return i + 1
         return None
@@ -184,12 +183,14 @@ def ensure_sheets_and_headers():
     for title, headers in DEFAULT_SCHEMAS.items():
         try:
             ws = sheets._get_ws(title)
-            vals = ws.row_values(1)
-            if not vals: ws.append_row(headers)
-            elif len(vals) < len(headers):
-                ws.resize(cols=len(headers))
-                for i, h in enumerate(headers):
-                    if i >= len(vals): ws.update_cell(1, i+1, h)
+            # FIX: Check specific cell A1 instead of row_values to avoid empty list confusion
+            val_a1 = ws.acell('A1').value
+            if not val_a1: 
+                ws.append_row(headers)
+            else:
+                # Optional: Ensure headers match if needed, but for now just skipping if A1 exists
+                # prevents the duplicate header bug.
+                pass
         except Exception as e:
             logger.error(f"Schema check error {title}: {e}")
 
@@ -206,21 +207,21 @@ except Exception as e:
 
 # --------- 5. Services ---------
 
+import threading # Kept ONLY for lock, not for background tasks
+
 class LogService:
     sheet = "AccessLogs"
 
     @staticmethod
     def get_ip():
-        # Get real IP on Vercel
         if request.headers.getlist("X-Forwarded-For"):
             return request.headers.getlist("X-Forwarded-For")[0]
         return request.remote_addr
 
     @staticmethod
     def get_ip_info(ip):
-        """Fetches Location & ISP data."""
         try:
-            # Short timeout to prevent lag
+            # 2 second timeout to keep login fast
             response = requests.get(f"http://ip-api.com/json/{ip}", timeout=2)
             data = response.json()
             if data['status'] == 'success':
@@ -228,41 +229,37 @@ class LogService:
                     "location": f"{data.get('city', '?')}, {data.get('country', '?')}",
                     "isp": data.get('isp', 'Unknown')
                 }
-        except Exception as e:
-            logger.error(f"IP API Error: {e}")
+        except Exception:
+            pass
         return {"location": "Unknown", "isp": "Unknown"}
 
     @classmethod
     def log_event(cls, action, username="Guest"):
-        # Log in separate thread to not slow down the user
-        def _log():
-            try:
-                ip = cls.get_ip()
-                user_agent = request.headers.get('User-Agent')
-                
-                # Fetch ISP/Location
-                info = cls.get_ip_info(ip)
-                
-                new_id = str(uuid.uuid4())[:8]
-                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # FIX: Removed threading. Now runs Synchronously so Vercel doesn't kill it.
+        try:
+            ip = cls.get_ip()
+            user_agent = request.headers.get('User-Agent')
+            
+            info = cls.get_ip_info(ip)
+            
+            new_id = str(uuid.uuid4())[:8]
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-                # The actual data row (NOT headers)
-                row = [
-                    new_id, 
-                    timestamp, 
-                    ip, 
-                    action, 
-                    username, 
-                    user_agent, 
-                    info['location'], 
-                    info['isp']
-                ]
-                
-                sheets.append_row(cls.sheet, row)
-            except Exception as e:
-                logger.error(f"Tracking failed: {e}")
-
-        threading.Thread(target=_log).start()
+            row = [
+                new_id, 
+                timestamp, 
+                ip, 
+                action, 
+                username, 
+                user_agent, 
+                info['location'], 
+                info['isp']
+            ]
+            
+            sheets.append_row(cls.sheet, row)
+            logger.info(f"TRACKED: {action} | IP: {ip}")
+        except Exception as e:
+            logger.error(f"Tracking failed: {e}")
 
 class AuthService:
     @staticmethod
@@ -281,11 +278,10 @@ class PatientService:
         if not all(k in payload for k in ["name", "age", "problems"]):
             raise ValueError("Name, Age, and Problems required")
         
-        # --- SEQUENTIAL ID LOGIC (0001, 0002) ---
+        # --- FIX: SEQUENTIAL ID LOGIC (0001, 0002) ---
         all_data = sheets.get_all_values_cached(cls.sheet)
-        # Length of data is headers + patients. 
-        # If len is 1 (headers only), next ID is 1.
-        # If len is 2 (header + 1 patient), next ID is 2.
+        # Length of data includes header. 
+        # If len=1 (header only), next ID is 1.
         next_id_num = len(all_data) 
         
         # Format as 4 digit string: 1 -> "0001"
@@ -355,6 +351,7 @@ class AppointmentService:
     @classmethod
     def create_appointment(cls, payload):
         if not all(k in payload for k in ["patient_id", "date", "time"]): raise ValueError("Missing fields")
+        # Use UUID for appointments (safe for concurrency)
         new_id = str(uuid.uuid4())[:8]
         row = [new_id, payload["patient_id"], payload.get("patient_name", "Unknown"),
                payload["date"], payload["time"], "Scheduled", 
@@ -447,10 +444,11 @@ def login_page():
     data = request.get_json() or {}
     username = data.get("username")
     password = data.get("password")
-    if not username or not password:
-        return json_err("Missing credentials", 400)
     
-    # Track attempt
+    if not username or not password:
+        LogService.log_event("Admin Login Failed - Missing Data", "Unknown")
+        return json_err("Missing credentials", 400)
+
     user = AuthService.verify_user(username, password)
     if user:
         session['user'] = username
@@ -458,7 +456,7 @@ def login_page():
         LogService.log_event("Admin Login Success", username)
         return json_ok()
     
-    LogService.log_event("Admin Login Failed", username)
+    LogService.log_event("Admin Login Failed - Bad Creds", username)
     return json_err("Invalid credentials", 401)
 
 @app.route('/patient/login', methods=['GET', 'POST'])
@@ -676,7 +674,7 @@ def admin_send_message():
 @app.route('/health')
 def health_check(): return json_ok({"status": "ok"})
 
-# Error handler
+# Error handler for rate limits
 @app.errorhandler(429)
 def ratelimit_handler(e):
     return json_err("Rate limit exceeded. Try again later.", 429)
