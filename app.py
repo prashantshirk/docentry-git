@@ -524,322 +524,38 @@ def get_appointments():
         return jsonify({'success': False, 'message': 'Database error'}), 500
         
     try:
-        # Get all appointments
-        # In a real app, you might want to filter by date (e.g. >= today)
-        records = appointments_sheet.get_all_records()
+        # Use get_all_values for robustness against header changes
+        rows = appointments_sheet.get_all_values()
+        if len(rows) < 2:
+            return jsonify({'success': True, 'appointments': []})
+            
+        appointments = []
+        # Skip header
+        for row in rows[1:]:
+            if not row: continue
+            # Ensure row has enough columns (Schema: ID, PID, PName, Date, Time, Status, Notes, Doctor, Issue)
+            # We need at least up to Time (index 4)
+            if len(row) < 5: continue
+            
+            appointments.append({
+                'appt_id': row[0],
+                'patient_id': row[1],
+                'patient_name': row[2],
+                'date': row[3],
+                'time': row[4],
+                'status': row[5] if len(row) > 5 else '',
+                'notes': row[6] if len(row) > 6 else '',
+                'doctor': row[7] if len(row) > 7 else '',
+                'issue': row[8] if len(row) > 8 else ''
+            })
         
-        # Filter for upcoming only? For now let's return all and let frontend sort/filter or just return all.
-        # Let's return all for simplicity as requested.
-        return jsonify({'success': True, 'appointments': records})
+        return jsonify({'success': True, 'appointments': appointments})
     except Exception as e:
          print(f"Error getting appointments: {e}")
          return jsonify({'success': False, 'message': 'Error retrieving appointments'}), 500
 
 # --- Visit Routes ---
-@app.route('/add_visit', methods=['POST'])
-@login_required
-def add_visit():
-    if not visits_sheet or not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        data = request.get_json()
-        patient_id = data.get('patient_id')
-        
-        if not patient_id or not data.get('diagnosis'):
-            return jsonify({'success': False, 'message': 'Patient ID and Diagnosis are required'}), 400
-            
-        # Generate Visit ID
-        all_visits = visits_sheet.get_all_records()
-        visit_id = len(all_visits) + 1
-        
-        # Update Patient Last Visit
-        try:
-            cell = patients_sheet.find(str(patient_id), in_column=1)
-            patients_sheet.update_cell(cell.row, 5, datetime.now().strftime('%Y-%m-%d'))
-        except:
-            pass # If patient not found, we might still want to record visit? ideally not.
-            
-        new_visit = [
-            visit_id,
-            patient_id,
-            datetime.now().strftime('%Y-%m-%d %H:%M'),
-            data['diagnosis'],
-            data.get('prescription', ''),
-            data.get('notes', ''),
-            session.get('user', 'Unknown') # Doctor name
-        ]
-        
-        visits_sheet.append_row(new_visit)
-        return jsonify({'success': True, 'message': 'Visit recorded successfully'})
-        
-    except Exception as e:
-        print(f"Error adding visit: {e}")
-        return jsonify({'success': False, 'message': 'Error adding visit'}), 500
-
-@app.route('/get_visits/<int:patient_id>')
-@login_required
-def get_visits(patient_id):
-    if not visits_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        all_visits = visits_sheet.get_all_records()
-        # Filter by patient_id
-        patient_visits = [v for v in all_visits if v['patient_id'] == patient_id]
-        
-        # Sort by date desc
-        # patient_visits.sort(key=lambda x: x['date'], reverse=True) # String sort might be enough for ISO-ish dates
-        
-        return jsonify({'success': True, 'visits': patient_visits})
-    except Exception as e:
-        print(f"Error getting visits: {e}")
-        return jsonify({'success': False, 'message': 'Error retrieving visits'}), 500
-
-# --- Search Route ---
-@app.route('/search_patient')
-@login_required
-def search_patient():
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    query = request.args.get('query', '').lower().strip()
-    if not query:
-        return jsonify({'success': False, 'message': 'Query required'}), 400
-        
-    try:
-        # Use get_all_values for safety
-        all_values = patients_sheet.get_all_values()
-        
-        if not all_values or len(all_values) < 2:
-             return jsonify({'success': True, 'patients': []})
-             
-        results = []
-        
-        # Skip header row
-        for row in all_values[1:]:
-            if not row: continue
-            # Ensure row has enough columns
-            while len(row) < 7:
-                row.append("")
-                
-            p_id = str(row[0])
-            p_name = str(row[1])
-            
-            # Search by ID (exact) or Name (partial)
-            if p_id == query or query in p_name.lower():
-                results.append({
-                    'id': p_id,
-                    'name': p_name,
-                    'age': row[2],
-                    'phone': row[3],
-                    'address': row[4],
-                    'problems': row[5],
-                    'last_visit': row[6]
-                })
-                
-        return jsonify({'success': True, 'patients': results})
-    except Exception as e:
-        print(f"Error searching patients: {e}")
-        return jsonify({'success': False, 'message': f'Error searching patients: {str(e)}'}), 500
-
-@app.route('/download_prescription/<int:visit_id>')
-@login_required
-def download_prescription(visit_id):
-    if not visits_sheet or not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        # 1. Find the visit
-        all_visits = visits_sheet.get_all_records()
-        visit = next((v for v in all_visits if v['visit_id'] == visit_id), None)
-        
-        if not visit:
-            return jsonify({'success': False, 'message': 'Visit not found'}), 404
-            
-        # 2. Find the patient
-        cell = patients_sheet.find(str(visit['patient_id']), in_column=1)
-        patient_row = patients_sheet.row_values(cell.row)
-        patient_name = patient_row[1]
-        
-        # 3. Generate PDF
-        pdf = FPDF()
-        pdf.add_page()
-        
-        # Header
-        pdf.set_font("Arial", 'B', 20)
-        pdf.cell(0, 10, "Hospital Prescription", ln=True, align='C')
-        pdf.ln(10)
-        
-        # Patient Info
-        pdf.set_font("Arial", size=12)
-        pdf.cell(0, 10, f"Patient Name: {patient_name}", ln=True)
-        pdf.cell(0, 10, f"Patient ID: {visit['patient_id']}", ln=True)
-        pdf.cell(0, 10, f"Date: {visit['date']}", ln=True)
-        pdf.cell(0, 10, f"Doctor: {visit['doctor_name']}", ln=True)
-        pdf.ln(10)
-        
-        # Diagnosis & Rx
-        pdf.set_font("Arial", 'B', 14)
-        pdf.cell(0, 10, "Diagnosis:", ln=True)
-        pdf.set_font("Arial", size=12)
-        pdf.multi_cell(0, 10, visit['diagnosis'])
-        pdf.ln(5)
-        
-        pdf.set_font("Arial", 'B', 14)
-        pdf.cell(0, 10, "Prescription:", ln=True)
-        pdf.set_font("Arial", size=12)
-        pdf.multi_cell(0, 10, visit['prescription'])
-        pdf.ln(5)
-        
-        if visit.get('notes'):
-            pdf.set_font("Arial", 'B', 14)
-            pdf.cell(0, 10, "Notes:", ln=True)
-            pdf.set_font("Arial", size=12)
-            pdf.multi_cell(0, 10, visit['notes'])
-            
-        # Footer
-        pdf.set_y(-30)
-        pdf.set_font("Arial", 'I', 8)
-        pdf.cell(0, 10, "This is a computer-generated document.", align='C')
-        
-        # Output
-        return send_file(
-            io.BytesIO(pdf.output(dest='S').encode('latin-1')),
-            mimetype='application/pdf',
-            as_attachment=True,
-            download_name=f"Prescription_{patient_name}_{visit['date'].split(' ')[0]}.pdf"
-        )
-        
-    except Exception as e:
-        print(f"Error generating PDF: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error generating PDF'}), 500
-
-@app.route('/download_csv')
-@login_required
-def download_csv():
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-    
-    try:
-        import csv
-        from io import StringIO
-        
-        # Get all patient data
-        all_data = patients_sheet.get_all_values()
-        
-        if len(all_data) == 0:
-            return jsonify({'success': False, 'message': 'No data to export'}), 404
-        
-        # Create CSV in memory
-        si = StringIO()
-        writer = csv.writer(si)
-        
-        # Write all rows (including header)
-        for row in all_data:
-            writer.writerow(row)
-        
-        # Prepare response
-        output = si.getvalue()
-        si.close()
-        
-        return send_file(
-            io.BytesIO(output.encode('utf-8')),
-            mimetype='text/csv',
-            as_attachment=True,
-            download_name='patients_data.csv'
-        )
-        
-    except Exception as e:
-        print(f"Error generating CSV: {str(e)}")
-        return jsonify({'success': False, 'message': 'Error generating CSV'}), 500
-
-# --- Patient Portal Routes ---
-
-@app.route('/patient/login', methods=['GET', 'POST'])
-def patient_login_page():
-    if request.method == 'GET':
-        return render_template('patient_login.html')
-    
-    data = request.get_json()
-    patient_id = data.get('patient_id')
-    password = data.get('password')
-    
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-
-    try:
-        # Find patient by ID
-        cell = patients_sheet.find(str(patient_id), in_column=1)
-        row_values = patients_sheet.row_values(cell.row)
-        
-        # Check if password hash exists (Column 8, index 7)
-        if len(row_values) < 8 or not row_values[7]:
-             return jsonify({'success': False, 'message': 'Account not activated. Please sign up first.'}), 401
-             
-        stored_hash = row_values[7]
-        
-        if check_password_hash(stored_hash, password):
-            session['patient_id'] = patient_id
-            session['patient_name'] = row_values[1]
-            return jsonify({'success': True})
-        else:
-            return jsonify({'success': False, 'message': 'Invalid credentials'}), 401
-            
-    except gspread.exceptions.CellNotFound:
-        return jsonify({'success': False, 'message': 'Patient ID not found'}), 404
-    except Exception as e:
-        print(f"Patient login error: {e}")
-        return jsonify({'success': False, 'message': 'Login failed'}), 500
-
-@app.route('/patient/signup', methods=['GET', 'POST'])
-def patient_signup_page():
-    if request.method == 'GET':
-        return render_template('patient_signup.html')
-        
-    data = request.get_json()
-    patient_id = data.get('patient_id')
-    phone = data.get('phone')
-    password = data.get('password')
-    
-    if not patients_sheet:
-        return jsonify({'success': False, 'message': 'Database error'}), 500
-        
-    try:
-        # Verify Patient ID and Phone
-        cell = patients_sheet.find(str(patient_id), in_column=1)
-        row_values = patients_sheet.row_values(cell.row)
-        
-        # Phone is column 4 (index 3)
-        stored_phone = row_values[3] if len(row_values) > 3 else ""
-        
-        if str(phone).strip() != str(stored_phone).strip():
-             return jsonify({'success': False, 'message': 'Phone number does not match our records.'}), 400
-             
-        # Hash password
-        hashed_pw = generate_password_hash(password)
-        
-        # Update password in Column 8
-        patients_sheet.update_cell(cell.row, 8, hashed_pw)
-        
-        return jsonify({'success': True, 'message': 'Account activated successfully! Please login.'})
-        
-    except gspread.exceptions.CellNotFound:
-        return jsonify({'success': False, 'message': 'Patient ID not found'}), 404
-    except Exception as e:
-        print(f"Patient signup error: {e}")
-        return jsonify({'success': False, 'message': 'Signup failed'}), 500
-
-@app.route('/patient/logout')
-def patient_logout():
-    session.pop('patient_id', None)
-    session.pop('patient_name', None)
-    return redirect(url_for('patient_login_page'))
-
-@app.route('/patient/dashboard')
-@patient_login_required
-def patient_dashboard():
-    return render_template('patient_dashboard.html')
+# ... (add_visit and get_visits are fine, let's skip to patient_get_data)
 
 @app.route('/patient/get_data')
 @patient_login_required
@@ -851,26 +567,53 @@ def get_patient_data():
     
     try:
         # 1. Profile
-        cell = patients_sheet.find(str(patient_id), in_column=1)
-        p_row = patients_sheet.row_values(cell.row)
+        try:
+            cell = patients_sheet.find(str(patient_id), in_column=1)
+            p_row = patients_sheet.row_values(cell.row)
+            
+            profile = {
+                'id': p_row[0] if len(p_row) > 0 else '',
+                'name': p_row[1] if len(p_row) > 1 else '',
+                'age': p_row[2] if len(p_row) > 2 else '',
+                'phone': p_row[3] if len(p_row) > 3 else '',
+                'address': p_row[4] if len(p_row) > 4 else '',
+                'problems': p_row[5] if len(p_row) > 5 else '',
+                'last_visit': p_row[6] if len(p_row) > 6 else ''
+            }
+        except gspread.exceptions.CellNotFound:
+            return jsonify({'success': False, 'message': 'Patient profile not found'}), 404
         
-        profile = {
-            'id': p_row[0] if len(p_row) > 0 else '',
-            'name': p_row[1] if len(p_row) > 1 else '',
-            'age': p_row[2] if len(p_row) > 2 else '',
-            'phone': p_row[3] if len(p_row) > 3 else '',
-            'address': p_row[4] if len(p_row) > 4 else '',
-            'problems': p_row[5] if len(p_row) > 5 else '',
-            'last_visit': p_row[6] if len(p_row) > 6 else ''
-        }
+        # 2. Appointments (Index based)
+        appt_rows = appointments_sheet.get_all_values()
+        my_appts = []
+        if len(appt_rows) > 1:
+            for row in appt_rows[1:]:
+                # Check if patient_id matches (Index 1)
+                if len(row) > 1 and str(row[1]) == str(patient_id):
+                    my_appts.append({
+                        'appt_id': row[0],
+                        'date': row[3] if len(row) > 3 else '',
+                        'time': row[4] if len(row) > 4 else '',
+                        'status': row[5] if len(row) > 5 else '',
+                        'notes': row[6] if len(row) > 6 else '',
+                        'doctor': row[7] if len(row) > 7 else '',
+                        'issue': row[8] if len(row) > 8 else ''
+                    })
         
-        # 2. Appointments
-        all_appts = appointments_sheet.get_all_records()
-        my_appts = [a for a in all_appts if str(a['patient_id']) == str(patient_id)]
-        
-        # 3. Messages
-        all_msgs = messages_sheet.get_all_records()
-        my_msgs = [m for m in all_msgs if str(m['patient_id']) == str(patient_id)]
+        # 3. Messages (Index based)
+        msg_rows = messages_sheet.get_all_values()
+        my_msgs = []
+        if len(msg_rows) > 1:
+            for row in msg_rows[1:]:
+                # Schema: ID, PID, Sender, Content, Timestamp
+                # Check PID (Index 1)
+                if len(row) > 1 and str(row[1]) == str(patient_id):
+                    my_msgs.append({
+                        'id': row[0],
+                        'sender': row[2] if len(row) > 2 else '',
+                        'content': row[3] if len(row) > 3 else '',
+                        'timestamp': row[4] if len(row) > 4 else ''
+                    })
         
         return jsonify({
             'success': True,

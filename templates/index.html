@@ -133,6 +133,25 @@
             background: var(--secondary-color);
         }
 
+        .btn-info {
+            background: #17a2b8;
+        }
+
+        /* Alerts */
+        .alert {
+            padding: 15px;
+            margin-bottom: 20px;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            display: none;
+        }
+
+        .alert-success {
+            color: #155724;
+            background-color: #d4edda;
+            border-color: #c3e6cb;
+        }
+
         /* Modals */
         .modal {
             display: none;
@@ -239,6 +258,23 @@
             display: flex;
             gap: 10px;
         }
+
+        /* Patient Info Card */
+        .info-card-row {
+            display: flex;
+            border-bottom: 1px solid #eee;
+            padding: 10px 0;
+        }
+
+        .info-card-label {
+            width: 120px;
+            font-weight: bold;
+            color: #666;
+        }
+
+        .info-card-value {
+            flex: 1;
+        }
     </style>
 </head>
 
@@ -291,6 +327,7 @@
         <div>
             <div class="section">
                 <h3>Add New Patient</h3>
+                <div id="add-patient-success" class="alert alert-success"></div>
                 <input type="text" id="new_name" placeholder="Name">
                 <div style="display: flex; gap: 10px;">
                     <input type="number" id="new_age" placeholder="Age">
@@ -325,6 +362,20 @@
                         <button onclick="sendChatMessage()" class="btn btn-primary" style="width: auto;">Send</button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Patient Info Modal -->
+    <div id="patientInfoModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn"
+                onclick="document.getElementById('patientInfoModal').style.display='none'">&times;</span>
+            <h3>Patient Details</h3>
+            <div id="patient-details-content"></div>
+            <div style="margin-top: 20px; text-align: right;">
+                <button onclick="document.getElementById('patientInfoModal').style.display='none'"
+                    class="btn btn-secondary">Close</button>
             </div>
         </div>
     </div>
@@ -399,20 +450,13 @@
                     data.appointments.sort((a, b) => new Date(a.date + ' ' + a.time) - new Date(b.date + ' ' + b.time));
                     let html = '';
                     data.appointments.forEach(a => {
-                        // Handle potential key case differences
-                        const date = a.date || a.Date;
-                        const time = a.time || a.Time;
-                        const name = a.patient_name || a.Patient_Name || 'Unknown';
-                        const issue = a.issue || a.Issue || 'Checkup';
-                        const id = a.appt_id || a.id; // Use appt_id if available, else id
-
                         html += `
                         <div style="background:#fff; padding:10px; border:1px solid #eee; border-radius:5px; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center;">
                             <div>
-                                <strong>${date} ${time}</strong><br>
-                                <small>${name} (${issue})</small>
+                                <strong>${a.date} ${a.time}</strong><br>
+                                <small>${a.patient_name} (${a.issue || 'Checkup'})</small>
                             </div>
-                            <button onclick="deleteAppt(${id})" class="btn btn-danger" style="padding:5px 10px; font-size:0.8em;">&times;</button>
+                            <button onclick="deleteAppt(${a.appt_id})" class="btn btn-danger" style="padding:5px 10px; font-size:0.8em;">&times;</button>
                         </div>`;
                     });
                     list.innerHTML = html;
@@ -527,6 +571,8 @@
                 if (data.success && data.patients.length > 0) {
                     let html = '';
                     for (const p of data.patients) {
+                        // Store patient data in a data attribute to easily pass to openPatientInfo
+                        const pData = JSON.stringify(p).replace(/"/g, '&quot;');
                         html += `
                         <div style="background:#fff; border:1px solid #ddd; padding:15px; margin-top:10px; border-radius:5px;">
                             <h4>${p.name} (ID: ${p.id})</h4>
@@ -534,7 +580,7 @@
                             <div style="display:flex; gap:5px; margin-top:10px; flex-wrap:wrap;">
                                 <button onclick="openAddVisit(${p.id}, '${p.name}')" class="btn btn-secondary" style="font-size:0.8em;">Visit</button>
                                 <button onclick="openBookAppt(${p.id}, '${p.name}')" class="btn btn-secondary" style="font-size:0.8em;">Book</button>
-                                <button onclick="openChat('${p.id}', '${p.name}'); openMessagesModal();" class="btn btn-primary" style="font-size:0.8em;">Chat</button>
+                                <button onclick="openPatientInfo(${pData})" class="btn btn-info" style="font-size:0.8em;">Info</button>
                                 <button onclick="deletePatient(${p.id})" class="btn btn-danger" style="font-size:0.8em;">Del</button>
                             </div>
                         </div>`;
@@ -544,6 +590,20 @@
                     div.innerHTML = '<p>No patients found.</p>';
                 }
             } catch (e) { alert('Error'); }
+        }
+
+        function openPatientInfo(p) {
+            const content = `
+                <div class="info-card-row"><div class="info-card-label">ID</div><div class="info-card-value">${p.id}</div></div>
+                <div class="info-card-row"><div class="info-card-label">Name</div><div class="info-card-value">${p.name}</div></div>
+                <div class="info-card-row"><div class="info-card-label">Age</div><div class="info-card-value">${p.age}</div></div>
+                <div class="info-card-row"><div class="info-card-label">Phone</div><div class="info-card-value">${p.phone}</div></div>
+                <div class="info-card-row"><div class="info-card-label">Address</div><div class="info-card-value">${p.address}</div></div>
+                <div class="info-card-row"><div class="info-card-label">History</div><div class="info-card-value">${p.problems}</div></div>
+                <div class="info-card-row"><div class="info-card-label">Last Visit</div><div class="info-card-value">${p.last_visit}</div></div>
+            `;
+            document.getElementById('patient-details-content').innerHTML = content;
+            document.getElementById('patientInfoModal').style.display = 'flex';
         }
 
         async function addPatient() {
@@ -563,7 +623,12 @@
                 });
                 const r = await res.json();
                 if (r.success) {
-                    alert('Added');
+                    // Show success message on page
+                    const alertBox = document.getElementById('add-patient-success');
+                    alertBox.innerText = `Success! Patient Added. ID: ${r.patient_id}`;
+                    alertBox.style.display = 'block';
+                    setTimeout(() => alertBox.style.display = 'none', 5000);
+
                     loadStats();
                     // Clear inputs
                     ['new_name', 'new_age', 'new_phone', 'new_address', 'new_problems'].forEach(id => document.getElementById(id).value = '');
