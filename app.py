@@ -24,6 +24,7 @@ patients_sheet = None
 users_sheet = None
 visits_sheet = None
 appointments_sheet = None
+messages_sheet = None
 
 def get_or_create_worksheet(spreadsheet, title, headers):
     try:
@@ -86,6 +87,9 @@ try:
 
     # 4. Appointments Sheet
     appointments_sheet = get_or_create_worksheet(spreadsheet, "Appointments", ["appt_id", "patient_id", "patient_name", "date", "time", "status", "notes"])
+
+    # 5. Messages Sheet (for Chat)
+    messages_sheet = get_or_create_worksheet(spreadsheet, "Messages", ["msg_id", "patient_id", "sender", "content", "timestamp"])
     
     # Check if default admin exists, if not create it
     existing_users = users_sheet.get_all_records()
@@ -109,6 +113,14 @@ def login_required(f):
     def decorated_function(*args, **kwargs):
         if 'user' not in session:
             return redirect(url_for('login_page'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def patient_login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'patient_id' not in session:
+            return redirect(url_for('patient_login_page'))
         return f(*args, **kwargs)
     return decorated_function
 
@@ -626,6 +638,250 @@ def download_csv():
     except Exception as e:
         print(f"Error generating CSV: {str(e)}")
         return jsonify({'success': False, 'message': 'Error generating CSV'}), 500
+
+# --- Patient Portal Routes ---
+
+@app.route('/patient/login', methods=['GET', 'POST'])
+def patient_login_page():
+    if request.method == 'GET':
+        return render_template('patient_login.html')
+    
+    data = request.get_json()
+    patient_id = data.get('patient_id')
+    password = data.get('password')
+    
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+
+    try:
+        # Find patient by ID
+        cell = patients_sheet.find(str(patient_id), in_column=1)
+        row_values = patients_sheet.row_values(cell.row)
+        
+        # Check if password hash exists (Column 8, index 7)
+        if len(row_values) < 8 or not row_values[7]:
+             return jsonify({'success': False, 'message': 'Account not activated. Please sign up first.'}), 401
+             
+        stored_hash = row_values[7]
+        
+        if check_password_hash(stored_hash, password):
+            session['patient_id'] = patient_id
+            session['patient_name'] = row_values[1]
+            return jsonify({'success': True})
+        else:
+            return jsonify({'success': False, 'message': 'Invalid credentials'}), 401
+            
+    except gspread.exceptions.CellNotFound:
+        return jsonify({'success': False, 'message': 'Patient ID not found'}), 404
+    except Exception as e:
+        print(f"Patient login error: {e}")
+        return jsonify({'success': False, 'message': 'Login failed'}), 500
+
+@app.route('/patient/signup', methods=['GET', 'POST'])
+def patient_signup_page():
+    if request.method == 'GET':
+        return render_template('patient_signup.html')
+        
+    data = request.get_json()
+    patient_id = data.get('patient_id')
+    phone = data.get('phone')
+    password = data.get('password')
+    
+    if not patients_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        # Verify Patient ID and Phone
+        cell = patients_sheet.find(str(patient_id), in_column=1)
+        row_values = patients_sheet.row_values(cell.row)
+        
+        # Phone is column 4 (index 3)
+        stored_phone = row_values[3] if len(row_values) > 3 else ""
+        
+        if str(phone).strip() != str(stored_phone).strip():
+             return jsonify({'success': False, 'message': 'Phone number does not match our records.'}), 400
+             
+        # Hash password
+        hashed_pw = generate_password_hash(password)
+        
+        # Update password in Column 8
+        patients_sheet.update_cell(cell.row, 8, hashed_pw)
+        
+        return jsonify({'success': True, 'message': 'Account activated successfully! Please login.'})
+        
+    except gspread.exceptions.CellNotFound:
+        return jsonify({'success': False, 'message': 'Patient ID not found'}), 404
+    except Exception as e:
+        print(f"Patient signup error: {e}")
+        return jsonify({'success': False, 'message': 'Signup failed'}), 500
+
+@app.route('/patient/logout')
+def patient_logout():
+    session.pop('patient_id', None)
+    session.pop('patient_name', None)
+    return redirect(url_for('patient_login_page'))
+
+@app.route('/patient/dashboard')
+@patient_login_required
+def patient_dashboard():
+    return render_template('patient_dashboard.html')
+
+@app.route('/patient/get_data')
+@patient_login_required
+def get_patient_data():
+    if not patients_sheet or not appointments_sheet or not messages_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    patient_id = session['patient_id']
+    
+    try:
+        # 1. Profile
+        cell = patients_sheet.find(str(patient_id), in_column=1)
+        p_row = patients_sheet.row_values(cell.row)
+        
+        profile = {
+            'id': p_row[0],
+            'name': p_row[1],
+            'age': p_row[2],
+            'phone': p_row[3],
+            'address': p_row[4],
+            'problems': p_row[5],
+            'last_visit': p_row[6]
+        }
+        
+        # 2. Appointments
+        all_appts = appointments_sheet.get_all_records()
+        my_appts = [a for a in all_appts if str(a['patient_id']) == str(patient_id)]
+        
+        # 3. Messages
+        all_msgs = messages_sheet.get_all_records()
+        my_msgs = [m for m in all_msgs if str(m['patient_id']) == str(patient_id)]
+        
+        return jsonify({
+            'success': True,
+            'profile': profile,
+            'appointments': my_appts,
+            'messages': my_msgs
+        })
+        
+    except Exception as e:
+        print(f"Error fetching patient data: {e}")
+        return jsonify({'success': False, 'message': 'Error fetching data'}), 500
+
+@app.route('/patient/book_appointment', methods=['POST'])
+@patient_login_required
+def patient_book_appointment():
+    # Re-use existing logic but force patient_id from session
+    if not appointments_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        data = request.get_json()
+        patient_id = session['patient_id']
+        patient_name = session['patient_name']
+        
+        if not all(k in data for k in ['date', 'time']):
+             return jsonify({'success': False, 'message': 'Date and Time are required'}), 400
+             
+        all_appts = appointments_sheet.get_all_records()
+        next_id = len(all_appts) + 1
+        
+        new_appt = [
+            next_id,
+            patient_id,
+            patient_name,
+            data['date'],
+            data['time'],
+            'Scheduled',
+            data.get('notes', 'Booked by Patient')
+        ]
+        
+        appointments_sheet.append_row(new_appt)
+        return jsonify({'success': True, 'message': 'Appointment booked successfully'})
+        
+    except Exception as e:
+        print(f"Error booking appointment: {e}")
+        return jsonify({'success': False, 'message': 'Error booking appointment'}), 500
+
+@app.route('/patient/send_message', methods=['POST'])
+@patient_login_required
+def patient_send_message():
+    if not messages_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        data = request.get_json()
+        content = data.get('content')
+        
+        if not content:
+            return jsonify({'success': False, 'message': 'Message cannot be empty'}), 400
+            
+        all_msgs = messages_sheet.get_all_records()
+        next_id = len(all_msgs) + 1
+        
+        new_msg = [
+            next_id,
+            session['patient_id'],
+            'patient', # sender
+            content,
+            datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        ]
+        
+        messages_sheet.append_row(new_msg)
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        print(f"Error sending message: {e}")
+        return jsonify({'success': False, 'message': 'Error sending message'}), 500
+
+# --- Admin Chat Routes ---
+
+@app.route('/admin/get_messages/<int:patient_id>')
+@login_required
+def admin_get_messages(patient_id):
+    if not messages_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        all_msgs = messages_sheet.get_all_records()
+        # Filter by patient_id
+        chat_history = [m for m in all_msgs if str(m['patient_id']) == str(patient_id)]
+        return jsonify({'success': True, 'messages': chat_history})
+    except Exception as e:
+        print(f"Error getting messages: {e}")
+        return jsonify({'success': False, 'message': 'Error retrieving messages'}), 500
+
+@app.route('/admin/send_message', methods=['POST'])
+@login_required
+def admin_send_message():
+    if not messages_sheet:
+        return jsonify({'success': False, 'message': 'Database error'}), 500
+        
+    try:
+        data = request.get_json()
+        patient_id = data.get('patient_id')
+        content = data.get('content')
+        
+        if not patient_id or not content:
+            return jsonify({'success': False, 'message': 'Missing data'}), 400
+            
+        all_msgs = messages_sheet.get_all_records()
+        next_id = len(all_msgs) + 1
+        
+        new_msg = [
+            next_id,
+            patient_id,
+            'admin', # sender
+            content,
+            datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        ]
+        
+        messages_sheet.append_row(new_msg)
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        print(f"Error sending admin message: {e}")
+        return jsonify({'success': False, 'message': 'Error sending message'}), 500
 
 if __name__ == '__main__':
     app.run(debug=True)

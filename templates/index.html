@@ -437,171 +437,142 @@
             <div class="form-group">
                 <label>Notes</label>
                 <textarea id="visit_notes" rows="2" placeholder="Additional notes"></textarea>
-            </div>
-            <button onclick="submitVisit()" class="btn btn-primary">Submit Visit</button>
-        </div>
-    </div>
-
-    <div id="bookApptModal" class="modal">
-        <div class="modal-content" style="max-width: 500px;">
-            <span class="close-btn" onclick="closeBookApptModal()">&times;</span>
-            <h2>Book Appointment</h2>
-            <input type="hidden" id="appt_patient_id">
-            <input type="hidden" id="appt_patient_name">
-            <p><strong>Patient:</strong> <span id="appt_patient_display"></span></p>
-            <div class="form-group">
-                <label>Date</label>
-                <input type="date" id="appt_date">
-            </div>
-            <div class="form-group">
-                <label>Time</label>
-                <input type="time" id="appt_time">
-            </div>
-            <div class="form-group">
-                <label>Notes</label>
-                <textarea id="appt_notes" rows="2" placeholder="Reason for appointment"></textarea>
-            </div>
-            <button onclick="submitAppointment()" class="btn btn-primary">Book Appointment</button>
-        </div>
-    </div>
-
-    <script>
-        // --- Utility Functions ---
-        function showMessage(message, isSuccess) {
-            const container = document.getElementById('message-container');
-            container.style.display = 'block';
-            container.className = isSuccess ? 'success-message' : 'error-message';
-            container.innerText = message;
-            setTimeout(() => {
+                const container = document.getElementById('message-container');
+                container.style.display = 'block';
+                container.className = isSuccess ? 'success-message' : 'error-message';
+                container.innerText = message;
+                setTimeout(() => {
                 container.style.display = 'none';
-            }, 5000);
-        }
+                }, 5000);
+                }
 
-        function showPatientInfo(html) {
-            const container = document.getElementById('patient_info');
-            container.style.display = 'block';
-            container.innerHTML = html;
-        }
+                function showPatientInfo(html) {
+                const container = document.getElementById('patient_info');
+                container.style.display = 'block';
+                container.innerHTML = html;
+                }
 
-        function clearInputs() {
-            document.getElementById('patient_id').value = '';
-            document.getElementById('name').value = '';
-            document.getElementById('age').value = '';
-            document.getElementById('phone').value = '';
-            document.getElementById('address').value = '';
-            document.getElementById('problems').value = '';
-        }
+                function clearInputs() {
+                document.getElementById('patient_id').value = '';
+                document.getElementById('name').value = '';
+                document.getElementById('age').value = '';
+                document.getElementById('phone').value = '';
+                document.getElementById('address').value = '';
+                document.getElementById('problems').value = '';
+                }
 
-        // --- Patient Management ---
-        async function addOrUpdatePatient() {
-            const patientId = document.getElementById('patient_id').value;
-            const name = document.getElementById('name').value;
-            const phone = document.getElementById('phone').value;
-            const address = document.getElementById('address').value;
-            const age = document.getElementById('age').value;
-            const problems = document.getElementById('problems').value;
+                // --- Patient Management ---
+                async function addOrUpdatePatient() {
+                const patientId = document.getElementById('patient_id').value;
+                const name = document.getElementById('name').value;
+                const phone = document.getElementById('phone').value;
+                const address = document.getElementById('address').value;
+                const age = document.getElementById('age').value;
+                const problems = document.getElementById('problems').value;
 
-            let data = { problems: problems };
+                let data = { problems: problems };
 
-            if (patientId) {
+                if (patientId) {
                 if (!problems) {
-                    showMessage('Please enter the new problems for the returning patient.', false);
-                    return;
+                showMessage('Please enter the new problems for the returning patient.', false);
+                return;
                 }
                 data.patient_id = patientId;
                 if (phone) data.phone = phone;
                 if (address) data.address = address;
-            } else {
+                } else {
                 if (!name || !age || !problems) {
-                    showMessage('Please fill in Name, Age, and Problems for a new patient.', false);
-                    return;
+                showMessage('Please fill in Name, Age, and Problems for a new patient.', false);
+                return;
                 }
                 data.name = name;
                 data.age = age;
                 data.phone = phone;
                 data.address = address;
-            }
+                }
 
-            try {
+                try {
                 const response = await fetch('/add_patient', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
                 });
                 const result = await response.json();
                 if (result.success) {
-                    showMessage(result.message, true);
-                    clearInputs();
-                    loadDashboardStats();
+                showMessage(result.message, true);
+                clearInputs();
+                loadDashboardStats();
                 } else {
-                    showMessage(result.message, false);
+                showMessage(result.message, false);
                 }
-            } catch (error) {
+                } catch (error) {
                 showMessage('An error occurred. Please try again.', false);
-            }
-        }
+                }
+                }
 
-        async function searchPatient() {
-            const query = document.getElementById('search_query').value;
-            if (!query) {
+                async function searchPatient() {
+                const query = document.getElementById('search_query').value;
+                if (!query) {
                 showPatientInfo('<p class="error-message">Please enter a patient ID or Name</p>');
                 return;
-            }
+                }
 
-            try {
+                try {
                 const response = await fetch(`/search_patient?query=${encodeURIComponent(query)}`);
                 const result = await response.json();
 
                 if (result.success) {
-                    if (result.patients.length === 0) {
-                        showPatientInfo('<p>No patients found matching your query.</p>');
-                    } else {
-                        let html = '';
-                        for (const patient of result.patients) {
-                            html += await generatePatientCard(patient);
-                        }
-                        showPatientInfo(html);
-                    }
+                if (result.patients.length === 0) {
+                showPatientInfo('<p>No patients found matching your query.</p>');
                 } else {
-                    showPatientInfo(`<p class="error-message">${result.message}</p>`);
+                let html = '';
+                for (const patient of result.patients) {
+                html += await generatePatientCard(patient);
                 }
-            } catch (error) {
+                showPatientInfo(html);
+                }
+                } else {
+                showPatientInfo(`<p class="error-message">${result.message}</p>`);
+                }
+                } catch (error) {
                 showPatientInfo('<p class="error-message">Error searching for patient</p>');
-            }
-        }
+                }
+                }
 
-        async function generatePatientCard(patient) {
-            // Fetch visits for this patient
-            let visitsHtml = '<p><em>Loading history...</em></p>';
-            try {
+                async function generatePatientCard(patient) {
+                // Fetch visits for this patient
+                let visitsHtml = '<p><em>Loading history...</em></p>';
+                try {
                 const vResponse = await fetch(`/get_visits/${patient.id}`);
                 const vResult = await vResponse.json();
                 if (vResult.success && vResult.visits.length > 0) {
-                    visitsHtml = '<div style="margin-top: 15px;"><h4>Medical History</h4>';
+                visitsHtml = '<div style="margin-top: 15px;">
+                    <h4>Medical History</h4>';
                     vResult.visits.forEach(v => {
-                        visitsHtml += `
-                            <div class="visit-card">
-                                <div class="visit-header">
-                                    <span>${v.date}</span>
-                                    <span>${v.doctor_name}</span>
-                                </div>
-                                <div class="visit-details">
-                                    <p><strong>Diagnosis:</strong> ${v.diagnosis}</p>
-                                    <p><strong>Prescription:</strong> ${v.prescription}</p>
-                                    ${v.notes ? `<p><strong>Notes:</strong> ${v.notes}</p>` : ''}
-                                </div>
-                            </div>
-                        `;
+                    visitsHtml += `
+                    <div class="visit-card">
+                        <div class="visit-header">
+                            <span>${v.date}</span>
+                            <span>${v.doctor_name}</span>
+                        </div>
+                        <div class="visit-details">
+                            <p><strong>Diagnosis:</strong> ${v.diagnosis}</p>
+                            <p><strong>Prescription:</strong> ${v.prescription}</p>
+                            ${v.notes ? `<p><strong>Notes:</strong> ${v.notes}</p>` : ''}
+                        </div>
+                    </div>
+                    `;
                     });
-                    visitsHtml += '</div>';
+                    visitsHtml += '
+                </div>';
                 } else {
-                    visitsHtml = '<p>No previous visits recorded.</p>';
+                visitsHtml = '<p>No previous visits recorded.</p>';
                 }
-            } catch (e) {
+                } catch (e) {
                 visitsHtml = '<p>Error loading history.</p>';
-            }
+                }
 
-            return `
+                return `
                 <div class="patient-card">
                     <h3>${patient.name} (ID: ${patient.id})</h3>
                     <p><strong>Age:</strong> ${patient.age}</p>
@@ -609,223 +580,199 @@
                     <p><strong>Address:</strong> ${patient.address || 'N/A'}</p>
                     <p><strong>Current Problems:</strong> ${patient.problems}</p>
                     <p><strong>Last Visit:</strong> ${patient.last_visit}</p>
-                    
-                    <div style="display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap;">
-                        <button onclick="openAddVisitModal(${patient.id}, '${patient.name}')" class="btn btn-primary" style="width: auto;">
-                            <i class="fas fa-notes-medical"></i> Add Visit
-                        </button>
-                        <button onclick="openBookApptModal(${patient.id}, '${patient.name}')" class="btn btn-secondary" style="width: auto;">
-                            <i class="fas fa-calendar-plus"></i> Book Appt
-                        </button>
-                        <button onclick="deletePatient(${patient.id})" class="btn btn-danger">
-                            <i class="fas fa-trash"></i> Delete
-                        </button>
-                    </div>
-                    
-                    ${visitsHtml}
-                    <hr>
-                </div>
-            `;
-        }
 
-        async function deletePatient(id) {
-            try {
+                </div>
+                `;
+                }
+
+                async function deletePatient(id) {
+                try {
                 const response = await fetch(`/delete_patient/${id}`, { method: 'DELETE' });
                 const result = await response.json();
                 if (result.success) {
-                    alert('Patient deleted successfully');
-                    loadAllPatients();
-                    loadDashboardStats();
-                    document.getElementById('patient_info').style.display = 'none';
+                alert('Patient deleted successfully');
+                loadAllPatients();
+                loadDashboardStats();
+                document.getElementById('patient_info').style.display = 'none';
                 } else {
-                    alert(result.message);
+                alert(result.message);
                 }
-            } catch (error) {
+                } catch (error) {
                 alert('Error deleting patient');
-            }
-        }
+                }
+                }
 
-        async function downloadCSV() {
-            window.location.href = '/download_csv';
-        }
+                async function downloadCSV() {
+                window.location.href = '/download_csv';
+                }
 
-        // --- Visit Management ---
-        function openAddVisitModal(id, name) {
-            document.getElementById('visit_patient_id').value = id;
-            document.getElementById('visit_patient_name').innerText = name;
-            document.getElementById('visit_patient_id_display').innerText = id;
-            document.getElementById('addVisitModal').style.display = 'flex';
-        }
+                // --- Visit Management ---
+                function openAddVisitModal(id, name) {
+                document.getElementById('visit_patient_id').value = id;
+                document.getElementById('visit_patient_name').innerText = name;
+                document.getElementById('visit_patient_id_display').innerText = id;
+                document.getElementById('addVisitModal').style.display = 'flex';
+                }
 
-        function closeAddVisitModal() {
-            document.getElementById('addVisitModal').style.display = 'none';
-            document.getElementById('visit_diagnosis').value = '';
-            document.getElementById('visit_prescription').value = '';
-            document.getElementById('visit_notes').value = '';
-        }
+                function closeAddVisitModal() {
+                document.getElementById('addVisitModal').style.display = 'none';
+                document.getElementById('visit_diagnosis').value = '';
+                document.getElementById('visit_prescription').value = '';
+                document.getElementById('visit_notes').value = '';
+                }
 
-        async function submitVisit() {
-            const patientId = document.getElementById('visit_patient_id').value;
-            const diagnosis = document.getElementById('visit_diagnosis').value;
-            const prescription = document.getElementById('visit_prescription').value;
-            const notes = document.getElementById('visit_notes').value;
+                async function submitVisit() {
+                const patientId = document.getElementById('visit_patient_id').value;
+                const diagnosis = document.getElementById('visit_diagnosis').value;
+                const prescription = document.getElementById('visit_prescription').value;
+                const notes = document.getElementById('visit_notes').value;
 
-            if (!diagnosis) {
+                if (!diagnosis) {
                 alert('Diagnosis is required');
                 return;
-            }
+                }
 
-            try {
+                try {
                 const response = await fetch('/add_visit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        patient_id: patientId,
-                        diagnosis: diagnosis,
-                        prescription: prescription,
-                        notes: notes
-                    })
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                patient_id: patientId,
+                diagnosis: diagnosis,
+                prescription: prescription,
+                notes: notes
+                })
                 });
                 const result = await response.json();
                 if (result.success) {
-                    alert('Visit added successfully!');
-                    closeAddVisitModal();
-                    searchPatient(); // Refresh the patient view
+                alert('Visit added successfully!');
+                closeAddVisitModal();
+                searchPatient(); // Refresh the patient view
                 } else {
-                    alert(result.message);
+                alert(result.message);
                 }
-            } catch (error) {
+                } catch (error) {
                 alert('Error adding visit');
-            }
-        }
+                }
+                }
 
-        // --- Appointment Management ---
-        function openBookApptModal(id, name) {
-            document.getElementById('appt_patient_id').value = id;
-            document.getElementById('appt_patient_name').value = name;
-            document.getElementById('appt_patient_display').innerText = `${name} (ID: ${id})`;
-            document.getElementById('bookApptModal').style.display = 'flex';
-        }
+                // --- Appointment Management ---
+                function openBookApptModal(id, name) {
+                document.getElementById('appt_patient_id').value = id;
+                document.getElementById('appt_patient_name').value = name;
+                document.getElementById('appt_patient_display').innerText = `${name} (ID: ${id})`;
+                document.getElementById('bookApptModal').style.display = 'flex';
+                }
 
-        function closeBookApptModal() {
-            document.getElementById('bookApptModal').style.display = 'none';
-            document.getElementById('appt_date').value = '';
-            document.getElementById('appt_time').value = '';
-            document.getElementById('appt_notes').value = '';
-        }
+                function closeBookApptModal() {
+                document.getElementById('bookApptModal').style.display = 'none';
+                document.getElementById('appt_date').value = '';
+                document.getElementById('appt_time').value = '';
+                document.getElementById('appt_notes').value = '';
+                }
 
-        async function submitAppointment() {
-            const patientId = document.getElementById('appt_patient_id').value;
-            const patientName = document.getElementById('appt_patient_name').value;
-            const date = document.getElementById('appt_date').value;
-            const time = document.getElementById('appt_time').value;
-            const notes = document.getElementById('appt_notes').value;
+                async function submitAppointment() {
+                const patientId = document.getElementById('appt_patient_id').value;
+                const patientName = document.getElementById('appt_patient_name').value;
+                const date = document.getElementById('appt_date').value;
+                const time = document.getElementById('appt_time').value;
+                const notes = document.getElementById('appt_notes').value;
 
-            if (!date || !time) {
+                if (!date || !time) {
                 alert('Date and Time are required');
                 return;
-            }
+                }
 
-            try {
+                try {
                 const response = await fetch('/book_appointment', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        patient_id: patientId,
-                        patient_name: patientName,
-                        date: date,
-                        time: time,
-                        notes: notes
-                    })
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                patient_id: patientId,
+                patient_name: patientName,
+                date: date,
+                time: time,
+                notes: notes
+                })
                 });
                 const result = await response.json();
                 if (result.success) {
-                    alert('Appointment booked successfully!');
-                    closeBookApptModal();
-                    loadAppointments();
+                alert('Appointment booked successfully!');
+                closeBookApptModal();
+                loadAppointments();
                 } else {
-                    alert(result.message);
+                alert(result.message);
                 }
-            } catch (e) {
+                } catch (e) {
                 alert('Error booking appointment');
-            }
-        }
+                }
+                }
 
-        async function loadAppointments() {
-            const container = document.getElementById('appointments-list');
-            if (!container) return;
+                async function loadAppointments() {
+                const container = document.getElementById('appointments-list');
+                if (!container) return;
 
-            container.innerHTML = '<p>Loading appointments...</p>';
-            try {
+                container.innerHTML = '<p>Loading appointments...</p>';
+                try {
                 const response = await fetch('/get_appointments');
                 const result = await response.json();
 
                 if (result.success) {
-                    if (result.appointments.length === 0) {
-                        container.innerHTML = '<p>No upcoming appointments.</p>';
-                        return;
-                    }
+                if (result.appointments.length === 0) {
+                container.innerHTML = '<p>No upcoming appointments.</p>';
+                return;
+                }
 
-                    let html = '<ul style="list-style: none; padding: 0;">';
+                let html = '<ul style="list-style: none; padding: 0;">';
                     // Sort by date/time
-                    result.appointments.sort((a, b) => new Date(a.date + ' ' + a.time) - new Date(b.date + ' ' + b.time));
+                    result.appointments.sort((a, b) => new Date(a.date + ' ' + a.time) - new Date(b.date + ' ' +
+                    b.time));
 
                     result.appointments.forEach(appt => {
-                        html += `
-                        <li style="background: #fff; padding: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
-                            <div>
-                                <strong>${appt.date} at ${appt.time}</strong><br>
-                                ${appt.patient_name} (ID: ${appt.patient_id})<br>
-                                <small>${appt.notes}</small>
-                            </div>
-                            <span style="background: #e9ecef; padding: 4px 8px; border-radius: 4px; font-size: 0.9em;">${appt.status}</span>
-                        </li>
-                        `;
+                    html += `
+                    <li
+                        style="background: #fff; padding: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <strong>${appt.date} at ${appt.time}</strong><br>
+                            ${appt.patient_name} (ID: ${appt.patient_id})<br>
+                            <small>${appt.notes}</small>
+                        </div>
+                        <span
+                            style="background: #e9ecef; padding: 4px 8px; border-radius: 4px; font-size: 0.9em;">${appt.status}</span>
+                    </li>
+                    `;
                     });
-                    html += '</ul>';
-                    container.innerHTML = html;
-                } else {
-                    container.innerHTML = '<p>Error loading appointments.</p>';
-                }
-            } catch (e) {
-                container.innerHTML = '<p>Error loading appointments.</p>';
-            }
-        }
-
-        // --- Dashboard & Stats ---
-        async function loadDashboardStats() {
-            try {
-                const response = await fetch('/dashboard_stats');
-                const data = await response.json();
-                if (data.success) {
+                    html += '
+                    const data = await response.json();
+                    if (data.success) {
                     document.getElementById('total-patients').innerText = data.total_patients;
                     document.getElementById('patients-today').innerText = data.patients_today;
-                }
-            } catch (error) {
-                console.error('Error loading stats:', error);
-            }
-        }
+                    }
+                    } catch (error) {
+                    console.error('Error loading stats:', error);
+                    }
+                    }
 
-        // --- View All Modal ---
-        function openViewAllModal() {
-            document.getElementById('viewAllModal').style.display = 'flex';
-            loadAllPatients();
-        }
+                    // --- View All Modal ---
+                    function openViewAllModal() {
+                    document.getElementById('viewAllModal').style.display = 'flex';
+                    loadAllPatients();
+                    }
 
-        function closeViewAllModal() {
-            document.getElementById('viewAllModal').style.display = 'none';
-        }
+                    function closeViewAllModal() {
+                    document.getElementById('viewAllModal').style.display = 'none';
+                    }
 
-        async function loadAllPatients() {
-            const container = document.getElementById('all-patients-container');
-            container.innerHTML = '<p>Loading...</p>';
-            try {
-                const response = await fetch('/get_all_patients');
-                const data = await response.json();
-                if (data.success) {
+                    async function loadAllPatients() {
+                    const container = document.getElementById('all-patients-container');
+                    container.innerHTML = '<p>Loading...</p>';
+                    try {
+                    const response = await fetch('/get_all_patients');
+                    const data = await response.json();
+                    if (data.success) {
                     if (data.patients.length === 0) {
-                        container.innerHTML = '<p>No patients found.</p>';
-                        return;
+                    container.innerHTML = '<p>No patients found.</p>';
+                    return;
                     }
                     let html = `<table>
                         <thead>
@@ -839,8 +786,8 @@
                             </tr>
                         </thead>
                         <tbody>`;
-                    data.patients.forEach(p => {
-                        html += `<tr>
+                            data.patients.forEach(p => {
+                            html += `<tr>
                                 <td>${p.id}</td>
                                 <td>${p.name}</td>
                                 <td>${p.age}</td>
@@ -848,33 +795,34 @@
                                 <td>${p.last_visit}</td>
                                 <td><button onclick="deletePatient(${p.id})" class="btn btn-danger">Delete</button></td>
                             </tr>`;
-                    });
-                    html += '</tbody></table>';
+                            });
+                            html += '</tbody>
+                    </table>';
                     container.innerHTML = html;
-                } else {
+                    } else {
                     container.innerHTML = '<p class="error-message">Failed to load patients.</p>';
-                }
-            } catch (error) {
-                container.innerHTML = '<p class="error-message">Error loading patients.</p>';
-            }
-        }
+                    }
+                    } catch (error) {
+                    container.innerHTML = '<p class="error-message">Error loading patients.</p>';
+                    }
+                    }
 
-        // --- Initialization ---
-        window.onload = function () {
-            loadDashboardStats();
-            loadAppointments();
-        };
+                    // --- Initialization ---
+                    window.onload = function () {
+                    loadDashboardStats();
+                    loadAppointments();
+                    };
 
-        window.onclick = function (event) {
-            const viewAllModal = document.getElementById('viewAllModal');
-            const addVisitModal = document.getElementById('addVisitModal');
-            const bookApptModal = document.getElementById('bookApptModal');
+                    window.onclick = function (event) {
+                    const viewAllModal = document.getElementById('viewAllModal');
+                    const addVisitModal = document.getElementById('addVisitModal');
+                    const bookApptModal = document.getElementById('bookApptModal');
 
-            if (event.target == viewAllModal) viewAllModal.style.display = "none";
-            if (event.target == addVisitModal) addVisitModal.style.display = "none";
-            if (event.target == bookApptModal) bookApptModal.style.display = "none";
-        }
-    </script>
+                    if (event.target == viewAllModal) viewAllModal.style.display = "none";
+                    if (event.target == addVisitModal) addVisitModal.style.display = "none";
+                    if (event.target == bookApptModal) bookApptModal.style.display = "none";
+                    }
+                    </script>
 </body>
 
 </html>
