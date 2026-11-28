@@ -1,0 +1,91 @@
+name: Build and Deploy Backend
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'deploy/clinic.service'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_TAILSCALE: ${{ secrets.TAILSCALE_AUTHKEY != '' }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: backend/go.sum
+
+      - name: Run Backend Tests
+        working-directory: backend
+        run: |
+          go test -v ./...
+
+      - name: Cross-Compile Static Linux Binary
+        working-directory: backend
+        run: |
+          mkdir -p ../bin
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../bin/clinic-server ./cmd/server
+          ls -lh ../bin/clinic-server
+
+      - name: Connect to Tailscale (Optional)
+        if: env.HAS_TAILSCALE == 'true'
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          args: --accept-dns=true
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          VM_USER=$(echo "${{ secrets.VM_USER }}" | tr -d '[:space:]')
+          if [ -z "$VM_USER" ]; then
+            VM_USER="azureuser"
+          fi
+          TARGET_HOST=$(echo "${{ secrets.VM_HOST }}" | tr -d '[:space:]')
+          if [ "$HAS_TAILSCALE" = "true" ]; then
+            for i in 1 2 3 4 5; do
+              TS_IP=$(tailscale ip -4 "$TARGET_HOST" 2>/dev/null | head -n1 || true)
+              if [ -n "$TS_IP" ]; then
+                TARGET_HOST="$TS_IP"
+                break
+              fi
+              sleep 2
+            done
+          fi
+          printf "Host target-vm\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking no\n  ConnectTimeout 15\n" "$TARGET_HOST" "$VM_USER" >> ~/.ssh/config
+
+      - name: Transfer Binary & Service Unit to VM
+        run: |
+          scp bin/clinic-server target-vm:/tmp/clinic-server
+          scp deploy/clinic.service target-vm:/tmp/clinic.service
+
+      - name: Install & Restart Service on VM
+        run: |
+          ssh target-vm << 'EOF'
+            set -e
+            sudo mkdir -p /opt/clinic /var/log/clinic /data/tenants
+            sudo id -u clinic &>/dev/null || sudo useradd -r -s /bin/false clinic
+            sudo chown -R clinic:clinic /opt/clinic /var/log/clinic /data
+            sudo install -o root -g root -m 644 /tmp/clinic.service /etc/systemd/system/clinic.service
+            sudo systemctl daemon-reload
+            sudo systemctl enable clinic
+            sudo install -o clinic -g clinic -m 755 /tmp/clinic-server /opt/clinic/clinic-server
+            rm -f /tmp/clinic-server /tmp/clinic.service
+            sudo systemctl restart clinic
+            sleep 2
+            sudo systemctl is-active --quiet clinic && echo "Clinic service is running!" || (sudo systemctl status clinic --no-pager && exit 1)
+            curl -s http://127.0.0.1:8080/healthz || curl -s http://127.0.0.1:8080/health || exit 1
+          EOF
+

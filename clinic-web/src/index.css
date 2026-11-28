@@ -1,0 +1,239 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  h1, h2, h3, h4 {
+    font-family: 'Degular Display', 'Degular', 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+}
+
+:root {
+  color-scheme: light;
+  /* =========================================================================
+     ZAPIER DESIGN SYSTEM — LIGHT MODE
+     Warm cream canvas (#fffefb) · Deep coffee ink (#201515) · Saturated Orange (#ff4f00)
+     ========================================================================= */
+  --background: #fffefb;
+  --foreground: #201515;
+
+  --card: #ffffff;
+  --card-foreground: #201515;
+
+  --popover: #ffffff;
+  --popover-foreground: #201515;
+
+  /* Zapier Orange: The single conversion signature */
+  --primary: #ff4f00;
+  --primary-foreground: #ffffff;
+
+  /* Canvas soft: Cream-tinted soft surface */
+  --secondary: #f8f4f0;
+  --secondary-foreground: #201515;
+
+  --muted: #f8f4f0;
+  --muted-foreground: #605d52;
+
+  --accent: #f8f4f0;
+  --accent-foreground: #201515;
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  /* Hairline border with warm tone */
+  --border: #e9e4dc;
+  --input: #e9e4dc;
+  --ring: #ff4f00;
+
+  /* The brand's canonical 12px radius */
+  --radius: 12px;
+}
+
+.dark {
+  color-scheme: dark;
+  /* =========================================================================
+     ZAPIER DESIGN SYSTEM — POLARITY FLIPPED (DARK COFFEE MODE)
+     Deep roasted espresso canvas · Warm cream text · Saturated Orange (#ff4f00)
+     ========================================================================= */
+  --background: #140e0e;
+  --foreground: #fdfbf7;
+
+  --card: #1f1717;
+  --card-foreground: #fdfbf7;
+
+  --popover: #241c1c;
+  --popover-foreground: #fdfbf7;
+
+  --primary: #ff4f00;
+  --primary-foreground: #ffffff;
+
+  --secondary: #271f1f;
+  --secondary-foreground: #fdfbf7;
+
+  --muted: #241c1c;
+  --muted-foreground: #a8a296;
+
+  --accent: #2e2424;
+  --accent-foreground: #fdfbf7;
+
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+
+  --border: #352b2b;
+  --input: #352b2b;
+  --ring: #ff4f00;
+}
+
+@theme {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+html, body {
+  background-color: var(--background) !important;
+  color: var(--foreground) !important;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+* {
+  border-color: var(--border);
+}
+
+/* =========================================================================
+   UNIVERSAL INPUT & FORM FIELD STYLES (Zero White Boxes in Dark Mode)
+   ========================================================================= */
+input, textarea, select {
+  background-color: var(--secondary) !important;
+  color: var(--foreground) !important;
+  border-color: var(--border) !important;
+}
+
+input:focus, textarea:focus, select:focus {
+  background-color: var(--secondary) !important;
+  color: var(--foreground) !important;
+  border-color: var(--primary) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 1.5px var(--primary) !important;
+}
+
+option {
+  background-color: var(--card) !important;
+  color: var(--foreground) !important;
+}
+
+/* Chrome/Edge autofill prevention of white background */
+input:-webkit-autofill,
+input:-webkit-autofill:hover, 
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--foreground) !important;
+  -webkit-box-shadow: 0 0 0px 1000px var(--secondary) inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 12px signature card and button styling */
+.rounded-zapier {
+  border-radius: 12px;
+}
+
+/* Custom warm scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+}
+
+/* =========================================================================
+   CLINICAL PRINT STYLESHEET (Prescriptions, Receipts, Slips)
+   ========================================================================= */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 15mm;
+  }
+
+  aside,
+  nav,
+  header,
+  footer,
+  button,
+  input,
+  select,
+  textarea,
+  [role="switch"],
+  [role="tablist"],
+  .no-print,
+  .screen-only {
+    display: none !important;
+  }
+
+  html, body, #root {
+    background-color: #ffffff !important;
+    color: #201515 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  table, tr, td, th {
+    page-break-inside: avoid !important;
+  }
+}

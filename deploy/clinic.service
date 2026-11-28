@@ -1,0 +1,34 @@
+[Unit]
+Description=Multi-Clinic CRM Backend Service
+After=network.target
+
+[Service]
+Type=simple
+User=clinic
+Group=clinic
+WorkingDirectory=/opt/clinic
+ExecStart=/opt/clinic/clinic-server
+Restart=always
+RestartSec=3s
+
+# Memory and Resource Bounds (Strict VM rules)
+Environment="GOMEMLIMIT=200MiB"
+Environment="GOGC=50"
+Environment="PORT=8080"
+Environment="DATA_DIR=/data/tenants"
+MemoryHigh=250M
+MemoryMax=300M
+
+# Security Hardening
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/data /var/log/clinic /tmp
+PrivateTmp=true
+NoNewPrivileges=true
+
+# Logging
+StandardOutput=append:/var/log/clinic/stdout.log
+StandardError=append:/var/log/clinic/stderr.log
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #FFFBF5;
+    color: #1D1B1A;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .dark body {
+    background-color: #140E0E;
+    color: #FDFBF7;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Degular Display', 'Degular', 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.025em;
+  }
+}
